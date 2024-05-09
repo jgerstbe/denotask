@@ -68,7 +68,7 @@ export class WebSocketServer {
   public sendToClient(uuid: string, payload: unknown) {
     const client = this.clients.get(uuid);
     if (!client) return new Error('Could not send, client not found.');
-    client.socket.send(JSON.stringify(payload));
+    safeWebsocketSend(client.socket, payload);
   }
 
   // deno-lint-ignore no-explicit-any
@@ -107,7 +107,7 @@ export class WebSocketServer {
         console.log(`[IPC] Got message from ${client.id}:`, messageBody);
       } catch {
         const msg = `[${client.id}] Error while parsing messageBody: ${ev.data}`;
-        client.socket.send(msg);
+        safeWebsocketSend(client.socket, msg);
         return console.error(msg);
       }
       client.bus.post(messageBody);
@@ -123,7 +123,7 @@ export class WebSocketServer {
   private attachClientHandler(client: WebSocketClient) {
     client.socket.onopen = () => {
       console.log(`WS client connection opend for: ${client.id}`);
-      client.socket.send(`You are Client ${client.id}`);
+      safeWebsocketSend(client.socket, `You are Client ${client.id}`);
       client.bus.post({ type: 'OPEN' });
     };
     client.socket.onmessage = ev => {
@@ -136,7 +136,7 @@ export class WebSocketServer {
         console.log(`[TAB] Got message from ${client.id}:`, messageBody);
       } catch {
         const msg = `[${client.id}] Error while parsing messageBody: ${ev.data}`;
-        client.socket.send(msg);
+        safeWebsocketSend(client.socket, msg);
         return console.error(msg);
       }
       // register as tab handler
@@ -145,11 +145,11 @@ export class WebSocketServer {
         // TODO check user rights
         if (this.handlers.has(registering.data.tab)) {
           const msg = `[${client.id}] a handler alredy exists for tab ${registering.data.tab}`;
-          client.socket.send(msg);
+          safeWebsocketSend(client.socket, msg);
           return console.error(msg);
         }
         const msg = `[${client.id}] Successfully set as handler for tab ${registering.data.tab}`;
-        client.socket.send(msg);
+        safeWebsocketSend(client.socket, msg);
         this.handlers.set(registering.data.tab, client.id);
         return;
       }
@@ -249,4 +249,12 @@ export async function sendReceiveTask(server: WebSocketServer, taskUrl: string, 
   });
 
   return denotaskResponse;
+}
+
+function safeWebsocketSend(socket: WebSocket, payload: unknown) {
+  try {
+    socket.send(JSON.stringify(payload));
+  } catch(e) {
+    console.error(`[safeWebsocketSend] Function failed with error ${e} and payload`, payload);
+  }
 }
