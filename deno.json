@@ -1,0 +1,52 @@
+{
+  "unstable": [
+    "sloppy-imports"
+  ],
+  "lock": {
+    "path": "deno.lock",
+    "frozen": false
+  },
+  "imports": {
+    "@std/assert": "jsr:@std/assert@^1.0.11",
+    "std/http/server": "https://deno.land/std@0.224.0/http/server.ts",
+    "std/path": "https://deno.land/std@0.224.0/path/mod.ts",
+    "std/dotenv": "https://deno.land/std@0.224.0/dotenv/mod.ts",
+    "x/evt": "https://deno.land/x/evt@v2.5.9/mod.ts",
+    "x/zod": "https://deno.land/x/zod@v3.23.8/mod.ts"
+  },
+  "tasks": {
+    "start": "deno run --allow-net --allow-read=./ --allow-run=deno --allow-env=HOSTNAME,PORT,WS_HOSTNAME,WS_PORT,FUNCTIONS_SUBDOMAIN,LOCAL_TASK_DIR api/index.ts",
+    "dev": "deno run --watch --allow-net --allow-read=./ --allow-run=deno --allow-env=HOSTNAME,PORT,WS_HOSTNAME,WS_PORT,FUNCTIONS_SUBDOMAIN,LOCAL_TASK_DIR api/index.ts",
+    "start:inspect": "deno run --inspect --allow-net --allow-read=./ --allow-run=deno --allow-env=HOSTNAME,PORT,WS_HOSTNAME,WS_PORT,FUNCTIONS_SUBDOMAIN,LOCAL_TASK_DIR api/index.ts",
+    "client": "deno run --allow-net client/client.ts",
+    "fmt": "deno fmt AGENTS.md README.md docs/architecture.md deno.json api types.ts tests",
+    "fmt:check": "deno fmt --check AGENTS.md README.md docs/architecture.md deno.json api types.ts tests",
+    "lint": "deno lint api/index.ts api/handleTask.ts api/handleTab.ts api/WebSocketServer.ts api/handler.ts types.ts tests",
+    "check": "deno check api/index.ts api/handleTask.ts api/handleTab.ts api/WebSocketServer.ts api/handler.ts types.ts",
+    "test": "deno test tests --allow-read",
+    "test:unit": "deno test tests/unit --allow-read",
+    "test:integration": "deno test tests/integration --allow-read"
+  },
+  "fmt": {
+    "lineWidth": 100,
+    "indentWidth": 2,
+    "semiColons": true,
+    "singleQuote": true
+  },
+  "lint": {
+    "rules": {
+      "tags": [
+        "recommended"
+      ]
+    }
+  },
+  "compilerOptions": {
+    "lib": [
+      "deno.window"
+    ]
+  },
+  "exclude": [
+    "client-web/",
+    "examples/"
+  ]
+}

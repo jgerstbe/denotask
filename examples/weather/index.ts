@@ -1,4 +1,4 @@
-import { handleRequest  } from "../../handler.ts";
+import { handleRequest } from "../../api/handler.ts";
 import { DenotaskRequest, SimpleDenotaskResponse, HttpStatus } from "../../types.ts";
 handleRequest(async (request: DenotaskRequest): Promise<SimpleDenotaskResponse> => {
   const lat = request.url.searchParams.get('lat');

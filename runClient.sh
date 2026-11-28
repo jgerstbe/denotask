@@ -1,1 +1,1 @@
-pkgx deno run --allow-net client.ts
+pkgx deno task client

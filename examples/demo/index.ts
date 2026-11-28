@@ -1,4 +1,4 @@
-import { handleRequest  } from "../../handler.ts";
+import { handleRequest } from "../../api/handler.ts";
 import { DenotaskRequest, HttpStatus } from "../../types.ts";
 handleRequest(async (request: DenotaskRequest) => {
   const name = request.url.searchParams.get('name');

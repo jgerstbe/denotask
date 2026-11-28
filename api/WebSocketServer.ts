@@ -1,6 +1,6 @@
-import { Ctx, Evt } from "./deps.ts";
-import { DenotaskRequest, DenotaskResponse, HttpStatus } from "./types.ts";
-import { z } from './deps.ts';
+import { Ctx, Evt } from 'x/evt';
+import { DenotaskRequest, DenotaskResponse, HttpStatus } from '../types.ts';
+import { z } from 'x/zod';
 
 const clientConnectionEvent = z.object({
   clientId: z.string(),
@@ -29,7 +29,7 @@ export class WebSocketServer {
     const wsc: WebSocketClient = {
       id: uuid,
       socket,
-      bus
+      bus,
     };
     this.clients.set(uuid, wsc);
     socket.onopen = () => this.sendClientConnectedEvent(uuid!);
@@ -40,20 +40,20 @@ export class WebSocketServer {
     console.log(`Sending connected event for client ${uuid}.`);
     this.clientEventBus.post({
       clientId: uuid,
-      type: 'CONNECTED'
+      type: 'CONNECTED',
     });
   }
 
   private removeClient(uuid: string) {
     this.handlers.forEach((value, key) => {
-        if(value === uuid){
-          console.log(`Removed client ${uuid} as handler for ${key}`);
-          this.handlers.delete(key);
-        }
+      if (value === uuid) {
+        console.log(`Removed client ${uuid} as handler for ${key}`);
+        this.handlers.delete(key);
+      }
     });
     this.clientEventBus.post({
       clientId: uuid,
-      type: 'DISCONNECTED'
+      type: 'DISCONNECTED',
     });
     this.clients.delete(uuid);
   }
@@ -88,16 +88,16 @@ export class WebSocketServer {
     return response;
   }
 
-  public upgradeAndHandleIpc(request: Request, clientId: string, key:string) {
+  public upgradeAndHandleIpc(request: Request, clientId: string, key: string) {
     const announcementKey = this.clientRegistrationList.get(clientId);
     if (!announcementKey) throw Error(`ClientId ${clientId} was not announced.`);
     const isNotAuthenticated = announcementKey !== key;
     if (isNotAuthenticated) throw Error(`Authentication failed for clientId ${clientId}.`);
-    
+
     this.clientRegistrationList.delete(clientId);
     const { response, socket } = Deno.upgradeWebSocket(request);
     const client = this.addClient(socket, clientId);
-    client.socket.onmessage = ev => {
+    client.socket.onmessage = (ev) => {
       let messageBody: WsTask;
       try {
         messageBody = JSON.parse(ev.data);
@@ -111,12 +111,14 @@ export class WebSocketServer {
         return console.error(msg);
       }
       client.bus.post(messageBody);
-    }
-    client.socket.onclose = closed => {
-      console.log(`[IPC] WS client connection closed for: ${client.id} with Code/Reason ${closed.code} ${closed.reason}`);
+    };
+    client.socket.onclose = (closed) => {
+      console.log(
+        `[IPC] WS client connection closed for: ${client.id} with Code/Reason ${closed.code} ${closed.reason}`,
+      );
       client.bus.post({ type: 'CLOSE' });
       this.removeClient(client.id);
-    }
+    };
     return response;
   }
 
@@ -126,7 +128,7 @@ export class WebSocketServer {
       safeWebsocketSend(client.socket, `You are Client ${client.id}`);
       client.bus.post({ type: 'OPEN' });
     };
-    client.socket.onmessage = ev => {
+    client.socket.onmessage = (ev) => {
       let messageBody: WsTask;
       try {
         messageBody = JSON.parse(ev.data);
@@ -155,11 +157,13 @@ export class WebSocketServer {
       }
       client.bus.post(messageBody);
     };
-    client.socket.onclose = closed => {
-      console.log(`[TAB] WS client connection closed for: ${client.id} with Code/Reason ${closed.code} ${closed.reason}`);
+    client.socket.onclose = (closed) => {
+      console.log(
+        `[TAB] WS client connection closed for: ${client.id} with Code/Reason ${closed.code} ${closed.reason}`,
+      );
       client.bus.post({ type: 'CLOSE' });
       this.removeClient(client.id);
-    }
+    };
   }
 
   public announceClient() {
@@ -177,21 +181,20 @@ export class WebSocketServer {
 const WebSocketClient = z.object({
   id: z.string(),
   socket: z.custom<WebSocket>(),
-  bus: z.custom<Evt<WsTask>>()
+  bus: z.custom<Evt<WsTask>>(),
 });
 
 type WebSocketClient = z.infer<typeof WebSocketClient>;
 
 const WsTaskRequestSchema = z.object({
   requestId: z.string(),
-  request: z.custom<DenotaskRequest>() // TODO DenotaskRequestSchema;
+  request: z.custom<DenotaskRequest>(), // TODO DenotaskRequestSchema;
 });
 type WsTaskRequest = z.infer<typeof WsTaskRequestSchema>;
 
-
 const WsTaskResponseSchema = z.object({
   requestId: z.string(),
-  response: z.custom<DenotaskResponse>() // DenotaskResponseSchema;
+  response: z.custom<DenotaskResponse>(), // DenotaskResponseSchema;
 });
 type WsTaskResponse = z.infer<typeof WsTaskResponseSchema>;
 
@@ -214,14 +217,19 @@ const WsTaskSchema = z.union([
 ]);
 type WsTask = z.infer<typeof WsTaskSchema>;
 
-export async function sendReceiveTask(server: WebSocketServer, taskUrl: string, clientId: string, denotaskRequest: DenotaskRequest) {
+export async function sendReceiveTask(
+  server: WebSocketServer,
+  taskUrl: string,
+  clientId: string,
+  denotaskRequest: DenotaskRequest,
+) {
   const requestId = crypto.randomUUID();
 
   const denotaskResponse = await new Promise<WsTaskResponse>((resolve, reject) => {
     console.log('HANDLING', taskUrl, requestId);
     const request: WsTaskRequest = {
       requestId: requestId,
-      request: denotaskRequest
+      request: denotaskRequest,
     };
     server.sendToClient(clientId, request);
 
@@ -243,7 +251,7 @@ export async function sendReceiveTask(server: WebSocketServer, taskUrl: string, 
       (ctx as Ctx<void>).abort(error);
       reject({
         status: HttpStatus.MISSDIRECTED_REQUEST,
-        payload: error.message
+        payload: error.message,
       });
     }, 5000);
   });
@@ -254,7 +262,7 @@ export async function sendReceiveTask(server: WebSocketServer, taskUrl: string, 
 function safeWebsocketSend(socket: WebSocket, payload: unknown) {
   try {
     socket.send(JSON.stringify(payload));
-  } catch(e) {
+  } catch (e) {
     console.error(`[safeWebsocketSend] Function failed with error ${e} and payload`, payload);
   }
 }

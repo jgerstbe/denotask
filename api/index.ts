@@ -1,8 +1,9 @@
-import { Env, serveListener } from "./deps.ts";
-import { DenotaskRequest, HttpMethod } from "./types.ts";
+import { load as Env } from 'std/dotenv';
+import { serveListener } from 'std/http/server';
+import { DenotaskRequest, HttpMethod } from '../types.ts';
 import { handleLocalTask } from './handleTask.ts';
-import { handleTabTask } from "./handleTab.ts";
-import { WebSocketServer } from "./WebSocketServer.ts";
+import { handleTabTask } from './handleTab.ts';
+import { WebSocketServer } from './WebSocketServer.ts';
 
 await Env({ export: true });
 const HOSTNAME = Deno.env.get('HOSTNAME') || '127.0.0.1';
@@ -16,7 +17,6 @@ const WSS = new WebSocketServer(IPC_URL);
 const listener = Deno.listen({ hostname: HOSTNAME, port: PORT });
 console.log(`Denotask server is running on http://${HOSTNAME}:${PORT}/`);
 
-
 await serveListener(listener, async (request) => {
   const url = new URL(request.url);
   const path = decodeURIComponent(url.pathname);
@@ -25,17 +25,19 @@ await serveListener(listener, async (request) => {
   const isWsUrl = isRootUrl && path === '/ws';
   const isTaskUrl = url.host.split('.')[1] === FUNCTIONS_SUBDOMAIN;
   const isTabUrl = url.host.split('.')[1] === TAB_SUBDOMAIN;
-  const isIpcUrl = url.host+url.pathname === IPC_URL;
+  const isIpcUrl = url.host + url.pathname === IPC_URL;
   console.log('request', url, isWsUrl, isIpcUrl);
-  if (!isTaskUrl && !isTabUrl && !isWsUrl && !isIpcUrl) return new Response('Not a denotask/tab subdomain.', { status: 404 });
+  if (!isTaskUrl && !isTabUrl && !isWsUrl && !isIpcUrl) {
+    return new Response('Not a denotask/tab subdomain.', { status: 404 });
+  }
 
   console.log(`Got ${taskUrl ? 'taskUrl' : 'tabUrl'} and path: ${taskUrl}, ${path}`);
-  const denotaskRequest:DenotaskRequest = {
+  const denotaskRequest: DenotaskRequest = {
     body: request.body ? await request.json() : undefined,
     url,
     headers: request.headers,
-    method: request.method as HttpMethod
-  }
+    method: request.method as HttpMethod,
+  };
 
   if (isTaskUrl) return handleLocalTask(WSS, denotaskRequest, LOCAL_TASK_DIR, taskUrl);
   if (isTabUrl) return handleTabTask(WSS, denotaskRequest, taskUrl);
@@ -55,7 +57,7 @@ await serveListener(listener, async (request) => {
 function bearerAuth(denotaskRequest: DenotaskRequest, tokens: string[]) {
   let authToken;
   try {
-    authToken = denotaskRequest.headers.get('Authorization')!.split(' ')[1]
+    authToken = denotaskRequest.headers.get('Authorization')!.split(' ')[1];
   } catch {
     authToken = denotaskRequest.url.searchParams.get('bearerToken');
   }
