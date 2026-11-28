@@ -148,6 +148,7 @@ Deno.test({
         await t.step('a tab named like a task folder is rejected', async () => {
           const error = await registrationError('echo');
           assertStringIncludes(error, 'a task with this name already exists');
+          assertStringIncludes(error, 'closed with 1008');
           const { response, body } = await timed(task('echo', '/?name=still'));
           assertEquals(response.status, 200);
           assertEquals(JSON.parse(body).name, 'still');

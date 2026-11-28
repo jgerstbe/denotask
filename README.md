@@ -214,7 +214,8 @@ The client connects to `/ws` with a token from `TAB_TOKENS` and sends a registra
 ```
 
 The name must be a lowercase DNS label (`a-z`, `0-9`, `-`). Registration is rejected when a task
-folder or another handler already uses the name. After registration, incoming HTTP requests to
+folder or another handler already uses the name; the server then closes the connection with code
+`1008` and the reason as close reason. After registration, incoming HTTP requests to
 `hello-tab.<FUNCTIONS_SUBDOMAIN>.<base-domain>` are forwarded over WebSocket and must be answered
 with a matching `requestId`.
 

@@ -161,6 +161,11 @@ export class WebSocketServer {
       const msg = `[${client.id}] Could not register handler for tab ${tab}: ${reason}`;
       safeWebsocketSend(client.socket, msg);
       console.error(msg);
+      // A client without a tab is of no use, so it does not stay connected (1008 policy violation).
+      client.socket.close(
+        1008,
+        `Could not register handler for tab ${tab}: ${reason}`.slice(0, 120),
+      );
     };
     // Tabs are addressed as <tab>.<FUNCTIONS_SUBDOMAIN>.*, so the name must be a single,
     // lowercase DNS label (hosts are lowercased by URL parsing).

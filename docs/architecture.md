@@ -71,7 +71,7 @@ Responsibilities:
 - Manages connected clients in memory
 - Emits client connection events using `Evt`
 - Stores tab-to-client registrations; rejects names that are not a lowercase DNS label, belong to a
-  task folder or are already taken
+  task folder or are already taken, and closes a rejected client's socket with code `1008`
 - Stores one-time IPC registration credentials for spawned task runtimes
 - Parses and validates incoming WebSocket messages with `zod`
 - Routes messages to per-client event buses

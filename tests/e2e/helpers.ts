@@ -87,7 +87,8 @@ export async function startServer(
       PORT: String(port),
       FUNCTIONS_SUBDOMAIN,
       LOCAL_TASK_DIR: localTaskDir,
-      ...(tabTokens === null ? {} : { TAB_TOKENS: tabTokens }),
+      // Empty instead of unset, so a TAB_TOKENS from a local .env does not leak in.
+      TAB_TOKENS: tabTokens ?? '',
       NO_COLOR: '1',
     },
     stdin: 'null',
@@ -166,14 +167,19 @@ export async function connectTabClient(
   const closed = Promise.withResolvers<void>();
 
   ws.onopen = () => ws.send(JSON.stringify({ type: 'registerHandler', tab }));
-  ws.onclose = () => closed.resolve();
+  let rejection = '';
+  ws.onclose = (event) => {
+    closed.resolve();
+    // A rejected registration is followed by the server closing the socket.
+    registered.reject(new Error(`${rejection} (closed with ${event.code})`));
+  };
   ws.onerror = () => registered.reject(new Error('tab client websocket error'));
   ws.onmessage = (event) => {
     const message = JSON.parse(event.data);
     if (typeof message === 'string') {
       // Plain text status messages from the server.
       if (message.includes('Successfully set as handler')) registered.resolve();
-      if (message.includes('Could not register')) registered.reject(new Error(message));
+      if (message.includes('Could not register')) rejection = message;
       return;
     }
     received.push(message);
