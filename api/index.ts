@@ -22,6 +22,19 @@ const listener = Deno.listen({ hostname: HOSTNAME, port: PORT });
 console.log(`Denotask server is running on http://${HOSTNAME}:${PORT}/`);
 
 await serveListener(listener, async (request) => {
+  const started = performance.now();
+  const response = await route(request);
+  const url = new URL(request.url);
+  const ms = Math.round(performance.now() - started);
+  // Internal IPC upgrades from spawned task processes are not logged.
+  const isIpcUpgrade = url.host + url.pathname === IPC_URL && url.searchParams.has('clientId');
+  if (!isIpcUpgrade) {
+    console.log(`${request.method} ${url.host}${url.pathname} -> ${response.status} (${ms} ms)`);
+  }
+  return response;
+});
+
+async function route(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const path = decodeURIComponent(url.pathname);
   const taskUrl = decodeURIComponent(url.host.split('.')[0]);
@@ -30,12 +43,10 @@ await serveListener(listener, async (request) => {
   const isTaskUrl = url.host.split('.')[1] === FUNCTIONS_SUBDOMAIN;
   const isTabUrl = url.host.split('.')[1] === TAB_SUBDOMAIN;
   const isIpcUrl = url.host + url.pathname === IPC_URL;
-  console.log('request', url, isWsUrl, isIpcUrl);
   if (!isTaskUrl && !isTabUrl && !isWsUrl && !isIpcUrl) {
     return new Response('Not a denotask/tab subdomain.', { status: 404 });
   }
 
-  console.log(`Got ${taskUrl ? 'taskUrl' : 'tabUrl'} and path: ${taskUrl}, ${path}`);
   const denotaskRequest: DenotaskRequest = {
     body: request.body ? await request.json() : undefined,
     url,
@@ -56,7 +67,7 @@ await serveListener(listener, async (request) => {
   if (isWsUrl) return WSS.upgradeAndHandleWs(request);
 
   return new Response(null, { status: 500 });
-});
+}
 
 function bearerAuth(denotaskRequest: DenotaskRequest, tokens: string[]) {
   let authToken;
