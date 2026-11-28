@@ -1,5 +1,3 @@
-version: "3.9"
-
 services:
   denotask:
     container_name: denotask
@@ -8,7 +6,7 @@ services:
       context: .
       dockerfile: Dockerfile
     ports:
-      - "${PORT}:${PORT}"
+      - '${PORT}:${PORT}'
     volumes:
       - .env:/app/.env:ro
       - ./examples:/app/examples:rw
