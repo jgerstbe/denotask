@@ -15,9 +15,9 @@
     "x/zod": "https://deno.land/x/zod@v3.23.8/mod.ts"
   },
   "tasks": {
-    "start": "deno run --allow-net --allow-read=./ --allow-run=deno --allow-env=HOSTNAME,PORT,WS_HOSTNAME,WS_PORT,FUNCTIONS_SUBDOMAIN,LOCAL_TASK_DIR api/index.ts",
-    "dev": "deno run --watch --allow-net --allow-read=./ --allow-run=deno --allow-env=HOSTNAME,PORT,WS_HOSTNAME,WS_PORT,FUNCTIONS_SUBDOMAIN,LOCAL_TASK_DIR api/index.ts",
-    "start:inspect": "deno run --inspect --allow-net --allow-read=./ --allow-run=deno --allow-env=HOSTNAME,PORT,WS_HOSTNAME,WS_PORT,FUNCTIONS_SUBDOMAIN,LOCAL_TASK_DIR api/index.ts",
+    "start": "deno run --allow-net --allow-read=./ --allow-run=deno --allow-env=HOSTNAME,PORT,FUNCTIONS_SUBDOMAIN,LOCAL_TASK_DIR api/index.ts",
+    "dev": "deno run --watch --allow-net --allow-read=./ --allow-run=deno --allow-env=HOSTNAME,PORT,FUNCTIONS_SUBDOMAIN,LOCAL_TASK_DIR api/index.ts",
+    "start:inspect": "deno run --inspect --allow-net --allow-read=./ --allow-run=deno --allow-env=HOSTNAME,PORT,FUNCTIONS_SUBDOMAIN,LOCAL_TASK_DIR api/index.ts",
     "client": "deno run --allow-net client/client.ts",
     "fmt": "deno fmt AGENTS.md README.md docs/architecture.md deno.json api client scripts types.ts tests",
     "fmt:check": "deno fmt --check AGENTS.md README.md docs/architecture.md deno.json api client scripts types.ts tests",

@@ -47,8 +47,6 @@ Current variables in `.env.example`:
 
 - `HOSTNAME` default bind address
 - `PORT` HTTP server port
-- `WS_HOSTNAME` reserved variable currently not used by core flow
-- `WS_PORT` reserved variable currently not used by core flow
 - `FUNCTIONS_SUBDOMAIN` logical subdomain namespace for local functions
 - `LOCAL_TASK_DIR` base folder for task scripts
 
@@ -139,7 +137,7 @@ deno task start:inspect
 Direct fallback without tasks:
 
 ```bash
-deno run --allow-net --allow-read=./ --allow-run=deno --allow-env=HOSTNAME,PORT,WS_HOSTNAME,WS_PORT,FUNCTIONS_SUBDOMAIN,LOCAL_TASK_DIR api/index.ts
+deno run --allow-net --allow-read=./ --allow-run=deno --allow-env=HOSTNAME,PORT,FUNCTIONS_SUBDOMAIN,LOCAL_TASK_DIR api/index.ts
 ```
 
 Useful developer tasks:

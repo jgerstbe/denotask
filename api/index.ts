@@ -5,12 +5,16 @@ import { handleLocalTask } from './handleTask.ts';
 import { handleTabTask } from './handleTab.ts';
 import { WebSocketServer } from './WebSocketServer.ts';
 
-await Env({ export: true });
-const HOSTNAME = Deno.env.get('HOSTNAME') || '127.0.0.1';
-const PORT = Number(Deno.env.get('PORT')) || 4505;
-const FUNCTIONS_SUBDOMAIN = Deno.env.get('FUNCTIONS_SUBDOMAIN') || 's';
+// Read .env without exporting it, so unknown keys in the file need no env permission.
+// Real environment variables take precedence over values from .env.
+const dotenv = await Env({ examplePath: null, defaultsPath: null });
+const env = (key: string) => Deno.env.get(key) ?? dotenv[key];
+
+const HOSTNAME = env('HOSTNAME') || '127.0.0.1';
+const PORT = Number(env('PORT')) || 4505;
+const FUNCTIONS_SUBDOMAIN = env('FUNCTIONS_SUBDOMAIN') || 's';
 const TAB_SUBDOMAIN = 'tab';
-const LOCAL_TASK_DIR = Deno.env.get('LOCAL_TASK_DIR') || 'examples';
+const LOCAL_TASK_DIR = env('LOCAL_TASK_DIR') || 'examples';
 const IPC_URL = `${HOSTNAME}:${PORT}/ws`;
 const WSS = new WebSocketServer(IPC_URL);
 
