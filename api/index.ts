@@ -1,5 +1,4 @@
-import { load as Env } from 'std/dotenv';
-import { serveListener } from 'std/http/server';
+import { load as loadDotenv } from '@std/dotenv';
 import { DenotaskRequest, HttpMethod } from '../types.ts';
 import { handleLocalTask } from './handleTask.ts';
 import { handleTabTask } from './handleTab.ts';
@@ -7,7 +6,7 @@ import { WebSocketServer } from './WebSocketServer.ts';
 
 // Read .env without exporting it, so unknown keys in the file need no env permission.
 // Real environment variables take precedence over values from .env.
-const dotenv = await Env({ examplePath: null, defaultsPath: null });
+const dotenv = await loadDotenv();
 const env = (key: string) => Deno.env.get(key) ?? dotenv[key];
 
 const HOSTNAME = env('HOSTNAME') || '127.0.0.1';
@@ -18,10 +17,11 @@ const LOCAL_TASK_DIR = env('LOCAL_TASK_DIR') || 'examples';
 const IPC_URL = `${HOSTNAME}:${PORT}/ws`;
 const WSS = new WebSocketServer(IPC_URL);
 
-const listener = Deno.listen({ hostname: HOSTNAME, port: PORT });
-console.log(`Denotask server is running on http://${HOSTNAME}:${PORT}/`);
-
-await serveListener(listener, async (request) => {
+Deno.serve({
+  hostname: HOSTNAME,
+  port: PORT,
+  onListen: () => console.log(`Denotask server is running on http://${HOSTNAME}:${PORT}/`),
+}, async (request) => {
   const started = performance.now();
   const response = await route(request);
   const url = new URL(request.url);

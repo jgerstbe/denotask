@@ -1,6 +1,6 @@
-import { Ctx, Evt } from 'x/evt';
+import { type Ctx, Evt } from 'evt';
 import { DenotaskRequest, DenotaskResponse, HttpStatus } from '../types.ts';
-import { z } from 'x/zod';
+import { z } from 'zod';
 
 const clientConnectionEvent = z.object({
   clientId: z.string(),

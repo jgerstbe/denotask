@@ -1,5 +1,5 @@
-import { Ctx } from 'x/evt';
-import { resolve } from 'std/path';
+import type { Ctx } from 'evt';
+import { resolve } from '@std/path';
 import { ClientConnectionEvent, WebSocketServer } from './WebSocketServer.ts';
 import { DenotaskRequest, HttpStatus, SimpleDenotaskResponse, WsTaskResponse } from '../types.ts';
 
