@@ -1,6 +1,6 @@
 import { load as loadDotenv } from '@std/dotenv';
 import { DenotaskRequest, HttpMethod } from '../types.ts';
-import { handleLocalTask } from './handleTask.ts';
+import { handleLocalTask, taskExists } from './handleTask.ts';
 import { handleTabTask } from './handleTab.ts';
 import { WebSocketServer } from './WebSocketServer.ts';
 
@@ -12,10 +12,16 @@ const env = (key: string) => Deno.env.get(key) ?? dotenv[key];
 const HOSTNAME = env('HOSTNAME') || '127.0.0.1';
 const PORT = Number(env('PORT')) || 4505;
 const FUNCTIONS_SUBDOMAIN = env('FUNCTIONS_SUBDOMAIN') || 'denotask';
-const TAB_SUBDOMAIN = 'tab';
 const LOCAL_TASK_DIR = env('LOCAL_TASK_DIR') || 'examples';
+// Comma separated list of bearer tokens tab clients may use on /ws. Unset disables tab handlers.
+const TAB_TOKENS = (env('TAB_TOKENS') ?? '').split(',').map((t) => t.trim()).filter(Boolean);
 const IPC_URL = `${HOSTNAME}:${PORT}/ws`;
-const WSS = new WebSocketServer(IPC_URL);
+// Tabs share the task namespace, so a tab may not take the name of a local task folder.
+const WSS = new WebSocketServer(IPC_URL, (name) => taskExists(LOCAL_TASK_DIR, name));
+
+if (TAB_TOKENS.length === 0) {
+  console.warn('TAB_TOKENS is not set, tab handlers are disabled.');
+}
 
 Deno.serve({
   hostname: HOSTNAME,
@@ -41,10 +47,9 @@ async function route(request: Request): Promise<Response> {
   const isRootUrl = url.host.split('.')[0] === FUNCTIONS_SUBDOMAIN; //TODO sollte ich hier die komplette baseUrl testen?
   const isWsUrl = isRootUrl && path === '/ws';
   const isTaskUrl = url.host.split('.')[1] === FUNCTIONS_SUBDOMAIN;
-  const isTabUrl = url.host.split('.')[1] === TAB_SUBDOMAIN;
   const isIpcUrl = url.host + url.pathname === IPC_URL;
-  if (!isTaskUrl && !isTabUrl && !isWsUrl && !isIpcUrl) {
-    return new Response('Not a denotask/tab subdomain.', { status: 404 });
+  if (!isTaskUrl && !isWsUrl && !isIpcUrl) {
+    return new Response('Not a denotask subdomain.', { status: 404 });
   }
 
   const denotaskRequest: DenotaskRequest = {
@@ -54,15 +59,23 @@ async function route(request: Request): Promise<Response> {
     method: request.method as HttpMethod,
   };
 
-  if (isTaskUrl) return handleLocalTask(WSS, denotaskRequest, LOCAL_TASK_DIR, taskUrl);
-  if (isTabUrl) return handleTabTask(WSS, denotaskRequest, taskUrl);
+  if (isTaskUrl) {
+    // A local task folder always wins over a tab handler, also if it was created after the tab
+    // registered.
+    const isTab = WSS.getHandlingClient(taskUrl) && !(await taskExists(LOCAL_TASK_DIR, taskUrl));
+    if (isTab) return handleTabTask(WSS, denotaskRequest, taskUrl);
+    return handleLocalTask(WSS, denotaskRequest, LOCAL_TASK_DIR, taskUrl);
+  }
 
   if (isIpcUrl) {
     const clientId = url.searchParams.get('clientId');
     const key = url.searchParams.get('key');
     if (clientId && key) return WSS.upgradeAndHandleIpc(request, clientId, key);
   }
-  const authResponse = bearerAuth(denotaskRequest, ['helloiamhere']);
+  if (TAB_TOKENS.length === 0) {
+    return new Response('Tab handlers are disabled, TAB_TOKENS is not set.', { status: 503 });
+  }
+  const authResponse = bearerAuth(denotaskRequest, TAB_TOKENS);
   if (authResponse) return authResponse;
   if (isWsUrl) return WSS.upgradeAndHandleWs(request);
 

@@ -24,6 +24,7 @@ export async function handleTabTask(
   try {
     const clientId = wss.getHandlingClient(taskUrl);
     if (!clientId) {
+      // The handler disconnected between routing and this lookup.
       return new Response(`No handler registered for tab "${taskUrl}".`, {
         status: HttpStatus.SERVICE_UNAVAILABLE,
         headers: traceHeader,

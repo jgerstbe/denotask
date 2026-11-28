@@ -25,8 +25,10 @@ Responsibilities:
 - Interprets host/path to decide runtime branch
 - Builds normalized `DenotaskRequest` object
 - Delegates to:
-  - `handleLocalTask` for `<task>.<FUNCTIONS_SUBDOMAIN>`
-  - `handleTabTask` for `<task>.tab`
+  - `handleLocalTask` for `<name>.<FUNCTIONS_SUBDOMAIN>` when `<LOCAL_TASK_DIR>/<name>` exists or no
+    tab handler is registered for `<name>`
+  - `handleTabTask` for `<name>.<FUNCTIONS_SUBDOMAIN>` when a tab handler is registered and there is
+    no task folder
 - Exposes and protects `/ws` endpoint for generic WebSocket clients
 - Exposes IPC upgrade path `/ws?clientId=<id>&key=<key>` for spawned local task runtimes
 
@@ -68,7 +70,8 @@ Responsibilities:
 
 - Manages connected clients in memory
 - Emits client connection events using `Evt`
-- Stores tab-to-client registrations
+- Stores tab-to-client registrations; rejects names that are not a lowercase DNS label, belong to a
+  task folder or are already taken
 - Stores one-time IPC registration credentials for spawned task runtimes
 - Parses and validates incoming WebSocket messages with `zod`
 - Routes messages to per-client event buses
@@ -143,9 +146,10 @@ sequenceDiagram
   X->>S: WS connect to ws endpoint with bearer token
   S->>W: upgradeAndHandleWs
   X->>W: registerHandler message with tab key
+  W->>W: reject if a task folder or handler has the name
   W->>W: store tab to clientId
 
-  C->>S: HTTP request to tab route
+  C->>S: HTTP request to name.FUNCTIONS_SUBDOMAIN without task folder
   S->>T: handleTabTask request
   T->>W: getHandlingClient tab
   T->>W: sendReceiveTask request id
@@ -193,7 +197,8 @@ Spawned local task process receives narrower read scope:
 
 ### Authentication boundaries
 
-- `/ws` route currently uses static bearer token list in `api/index.ts`
+- `/ws` route accepts the bearer tokens from `TAB_TOKENS` (header or `bearerToken` query parameter)
+  and answers `503` when `TAB_TOKENS` is not set
 - IPC route uses one-time `clientId` and `key` pair from `announceClient`
 
 ## State model
@@ -215,10 +220,12 @@ All responses from task and tab routes carry an `X-DENOTASK-TRACE-ID` header.
 
 | Situation                                   | Status |
 | ------------------------------------------- | ------ |
+| Neither a task nor a tab handler            | `404`  |
 | Missing task script (`index.ts`/`index.js`) | `404`  |
 | Task callback throws                        | `500`  |
 | Task process exits without a response       | `502`  |
-| No tab handler registered for the tab       | `503`  |
+| Tab handler disconnected while routing      | `503`  |
+| `/ws` without `TAB_TOKENS` configured       | `503`  |
 | Task or tab handler does not answer in 5 s  | `504`  |
 
 Other behavior:
@@ -240,7 +247,7 @@ Current constraints:
 
 - per-request spawn overhead for local tasks
 - no persistent queue or retry layer
-- static auth token handling
+- shared tab tokens without per-tab rights
 - single-node in-memory routing registry
 
 ## Extension points
@@ -248,7 +255,7 @@ Current constraints:
 Potential architecture evolution:
 
 - externalize handler and client registries to shared storage
-- move bearer tokens to environment-backed auth config
+- per-tab rights for tab tokens
 - add configurable timeout and retry strategies
 - add structured error payload schema
 - add observability hooks for metrics and tracing

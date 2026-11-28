@@ -20,8 +20,8 @@ This repository contains the server runtime, a reference tab client and example 
 
 1. Incoming HTTP request is parsed by the server in `api/index.ts`.
 2. Hostname pattern decides task mode:
-   - `<task>.<FUNCTIONS_SUBDOMAIN>.<base-domain>` triggers local task execution
-   - `<task>.tab.<base-domain>` forwards to a registered WebSocket tab handler
+   - `<name>.<FUNCTIONS_SUBDOMAIN>.<base-domain>` runs the local task `<name>`, or forwards to the
+     WebSocket tab handler registered as `<name>` when there is no such task
 3. For local tasks, denotask spawns a new `deno run` process for the task script and exchanges the
    request and response over WebSocket IPC.
 4. Result is converted into an HTTP response and returned to the caller.
@@ -51,6 +51,9 @@ Current variables in `.env.example`:
 | `PORT`                | `4505`      | HTTP and WebSocket port                                   |
 | `FUNCTIONS_SUBDOMAIN` | `denotask`  | subdomain namespace for local tasks                       |
 | `LOCAL_TASK_DIR`      | `examples`  | base folder for task scripts                              |
+| `TAB_TOKENS`          | (unset)     | comma separated bearer tokens for tab clients on `/ws`    |
+
+Without `TAB_TOKENS`, `/ws` answers `503` and tab handlers are disabled.
 
 Values from the environment take precedence over `.env`. Other keys in `.env` are ignored.
 
@@ -61,17 +64,22 @@ HOSTNAME=0.0.0.0
 PORT=4505
 FUNCTIONS_SUBDOMAIN='denotask'
 LOCAL_TASK_DIR='examples'
+TAB_TOKENS='change-me'
 ```
 
 ## Routing and hostname setup
 
 Routing is purely hostname-based. The server looks at the first two labels of the `Host` header:
 
-| Host pattern                      | Route                                             |
-| --------------------------------- | ------------------------------------------------- |
-| `<task>.<FUNCTIONS_SUBDOMAIN>.*`  | local task in `<LOCAL_TASK_DIR>/<task>/`          |
-| `<tab>.tab.*`                     | tab handler registered over WebSocket             |
-| `<FUNCTIONS_SUBDOMAIN>.*` + `/ws` | WebSocket endpoint for tab clients (bearer token) |
+| Host pattern                      | Route                                                         |
+| --------------------------------- | ------------------------------------------------------------- |
+| `<name>.<FUNCTIONS_SUBDOMAIN>.*`  | local task in `<LOCAL_TASK_DIR>/<name>/`, else tab `<name>`   |
+| `<FUNCTIONS_SUBDOMAIN>.*` + `/ws` | WebSocket endpoint for tab clients (bearer from `TAB_TOKENS`) |
+
+Tasks and tabs share one namespace. A tab cannot register a name that is already a task folder, and
+if a task folder with a tab's name is created later, the task wins. Everything lives one level below
+`<FUNCTIONS_SUBDOMAIN>`, so a single wildcard certificate for `*.<FUNCTIONS_SUBDOMAIN>.<domain>`
+covers all tasks and tabs.
 
 Everything after the second label is ignored, so the same server answers for
 `hello.denotask.localhost`, `hello.denotask.example.com` and so on.
@@ -87,14 +95,14 @@ maps to:
 ### Local development
 
 No `/etc/hosts` entries are needed on macOS: the system resolver maps every `*.localhost` name (for
-example `hello.denotask.localhost` or `hello.tab.localhost`) to `127.0.0.1` / `::1`. Browsers and
-`curl` do the same on every platform.
+example `hello.denotask.localhost`) to `127.0.0.1` / `::1`. Browsers and `curl` do the same on every
+platform.
 
 On Linux, `*.localhost` resolves automatically when `systemd-resolved` is active. Otherwise add each
 name you need to `/etc/hosts` (it does not support wildcards):
 
 ```
-127.0.0.1 denotask.localhost hello.denotask.localhost hello.tab.localhost
+127.0.0.1 denotask.localhost hello.denotask.localhost hello-tab.denotask.localhost
 ```
 
 You can also skip name resolution and set the `Host` header yourself:
@@ -105,9 +113,11 @@ curl -H "Host: hello.denotask.localhost:4505" "http://127.0.0.1:4505/?name=you"
 
 ### Deployment behind a reverse proxy
 
-Point a wildcard DNS record (for example `*.example.com`) at the proxy and forward all subdomains to
-denotask's `PORT` with the original `Host` header preserved. Requests then use
-`http://<task>.<FUNCTIONS_SUBDOMAIN>.example.com` and `http://<tab>.tab.example.com`.
+Point wildcard DNS records for `<FUNCTIONS_SUBDOMAIN>.example.com` and
+`*.<FUNCTIONS_SUBDOMAIN>.example.com` at the proxy and forward them to denotask's `PORT` with the
+original `Host` header preserved. Tasks and tabs are then reachable as
+`https://<name>.<FUNCTIONS_SUBDOMAIN>.example.com`, and tab clients connect to
+`wss://<FUNCTIONS_SUBDOMAIN>.example.com/ws`.
 
 `HOSTNAME` is also used as the address spawned task processes connect back to
 (`ws://HOSTNAME:PORT/ws`), so it must be reachable from the server itself (`0.0.0.0`, `localhost` or
@@ -141,7 +151,7 @@ deno task start:inspect
 Direct fallback without tasks:
 
 ```bash
-deno run --allow-net --allow-read=./ --allow-run=deno --allow-env=HOSTNAME,PORT,FUNCTIONS_SUBDOMAIN,LOCAL_TASK_DIR api/index.ts
+deno run --allow-net --allow-read=./ --allow-run=deno --allow-env=HOSTNAME,PORT,FUNCTIONS_SUBDOMAIN,LOCAL_TASK_DIR,TAB_TOKENS api/index.ts
 ```
 
 Useful developer tasks:
@@ -182,24 +192,31 @@ keep direct package imports (no dependency mapping enforced there).
 
 ## Tab handler mode
 
-Tab mode allows external WebSocket clients to register handlers for `<task>.tab.<base-domain>`
-routes.
+Tab mode allows external WebSocket clients to answer requests for
+`<name>.<FUNCTIONS_SUBDOMAIN>.<base-domain>` when there is no local task `<name>`.
 
-Reference client:
+Reference client: `client/client.ts`, run with `deno task client`. It reads the same `.env` as the
+server and is configured with:
 
-- `client/client.ts` (run with `deno task client`)
+| Variable          | Default                           | Purpose                                |
+| ----------------- | --------------------------------- | -------------------------------------- |
+| `DENOTASK_WS_URL` | `ws://denotask.localhost:4505/ws` | WebSocket endpoint of the server       |
+| `TAB_NAME`        | `hello-tab`                       | tab to register                        |
+| `TAB_TOKEN`       | first entry of `TAB_TOKENS`       | bearer token, sent as `?bearerToken=…` |
 
-The client sends a registration message:
+The client connects to `/ws` with a token from `TAB_TOKENS` and sends a registration message:
 
 ```json
 {
   "type": "registerHandler",
-  "tab": "hello"
+  "tab": "hello-tab"
 }
 ```
 
-After registration, incoming HTTP requests to `hello.tab.<base-domain>` are forwarded over WebSocket
-and must be answered with a matching `requestId`.
+The name must be a lowercase DNS label (`a-z`, `0-9`, `-`). Registration is rejected when a task
+folder or another handler already uses the name. After registration, incoming HTTP requests to
+`hello-tab.<FUNCTIONS_SUBDOMAIN>.<base-domain>` are forwarded over WebSocket and must be answered
+with a matching `requestId`.
 
 ## Tests
 
@@ -207,11 +224,12 @@ and must be answered with a matching `requestId`.
 with the same permissions as `deno task start` on a free port and generates throwaway task fixtures
 under `tests/e2e/.fixtures-*` (removed after the run). It covers:
 
-- routing: unknown subdomains, `/ws` authentication
+- routing: unknown subdomains, `/ws` authentication, `/ws` disabled without `TAB_TOKENS`
 - local tasks: JSON and `index.js` tasks, POST bodies, missing (`404`), throwing (`500`), broken
   (`502`) and hanging (`504`, process killed) tasks, 20 parallel requests
-- tab handlers: no handler (`503`), answers, JSON payloads, duplicate registration, 50 parallel
-  requests, timeout (`504`), cleanup on disconnect
+- tab handlers: neither task nor tab (`404`), names taken by task folders or other handlers, invalid
+  names, answers, JSON payloads, 50 parallel requests, timeout (`504`), a task folder created later
+  taking over, cleanup on disconnect
 - trace ids and logging
 
 The suite connects to `*.localhost` names, which resolve out of the box on macOS and with
@@ -239,7 +257,7 @@ variables.
 - Single in-memory server process with no shared state across instances
 - Tab handlers are in-memory registrations and reset on restart
 - Fixed request timeout currently set to 5 seconds in task forwarding paths
-- Authentication token list for `/ws` is currently hardcoded in server code
+- Tab tokens are shared secrets without per-tab rights; any valid token may register any free name
 
 ## Architecture documentation
 

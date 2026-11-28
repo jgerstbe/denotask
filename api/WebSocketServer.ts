@@ -17,9 +17,14 @@ export class WebSocketServer {
   private clientRegistrationList: Map<string, string> = new Map();
   readonly clientEventBus = Evt.create<ClientConnectionEvent>();
   readonly host: string;
+  private readonly isNameTaken: (name: string) => Promise<boolean>;
 
-  constructor(host: string) {
+  constructor(
+    host: string,
+    isNameTaken: (name: string) => Promise<boolean> = () => Promise.resolve(false),
+  ) {
     this.host = host;
+    this.isNameTaken = isNameTaken;
   }
 
   private addClient(socket: WebSocket, uuid?: string): WebSocketClient {
@@ -137,16 +142,7 @@ export class WebSocketServer {
       // register as tab handler
       const registering = WsRegisterTabHandlerSchema.safeParse(messageBody);
       if (registering.success) {
-        // TODO check user rights
-        if (this.handlers.has(registering.data.tab)) {
-          const msg = `[${client.id}] a handler alredy exists for tab ${registering.data.tab}`;
-          safeWebsocketSend(client.socket, msg);
-          return console.error(msg);
-        }
-        const msg = `[${client.id}] Successfully set as handler for tab ${registering.data.tab}`;
-        safeWebsocketSend(client.socket, msg);
-        console.log(`[TAB] ${client.id} registered as handler for tab ${registering.data.tab}`);
-        this.handlers.set(registering.data.tab, client.id);
+        void this.registerTabHandler(client, registering.data.tab);
         return;
       }
       client.bus.post(messageBody);
@@ -160,6 +156,25 @@ export class WebSocketServer {
     };
   }
 
+  private async registerTabHandler(client: WebSocketClient, tab: string) {
+    const reject = (reason: string) => {
+      const msg = `[${client.id}] Could not register handler for tab ${tab}: ${reason}`;
+      safeWebsocketSend(client.socket, msg);
+      console.error(msg);
+    };
+    // Tabs are addressed as <tab>.<FUNCTIONS_SUBDOMAIN>.*, so the name must be a single,
+    // lowercase DNS label (hosts are lowercased by URL parsing).
+    if (!TAB_NAME.test(tab)) return reject('the name must be a lowercase DNS label');
+    // TODO check user rights
+    if (await this.isNameTaken(tab)) return reject('a task with this name already exists');
+    // Checked after the await, so two clients registering at once cannot both win.
+    if (this.handlers.has(tab)) return reject('a handler already exists');
+    if (!this.clients.has(client.id)) return; // disconnected meanwhile
+    this.handlers.set(tab, client.id);
+    safeWebsocketSend(client.socket, `[${client.id}] Successfully set as handler for tab ${tab}`);
+    console.log(`[TAB] ${client.id} registered as handler for tab ${tab}`);
+  }
+
   public announceClient() {
     const clientId = crypto.randomUUID();
     const key = crypto.randomUUID();
@@ -171,6 +186,8 @@ export class WebSocketServer {
     return this.handlers.get(tabUrl);
   }
 }
+
+const TAB_NAME = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
 const WebSocketClient = z.object({
   id: z.string(),
