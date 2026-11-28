@@ -1,4 +1,4 @@
-import { CWD, handleRequest } from "../../handler.ts";
+import { CWD, handleRequest } from "../../api/handler.ts";
 import { DenotaskRequest, HttpStatus, SimpleDenotaskResponse } from "../../types.ts";
 import * as o from "https://deno.land/x/cowsay@1.1/mod.ts"
 handleRequest(async (request: DenotaskRequest): Promise<SimpleDenotaskResponse> => {

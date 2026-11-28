@@ -1,0 +1,1 @@
+pkgx deno task client

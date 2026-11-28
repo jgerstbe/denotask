@@ -1,0 +1,55 @@
+{
+  "unstable": [
+    "sloppy-imports"
+  ],
+  "lock": {
+    "path": "deno.lock",
+    "frozen": false
+  },
+  "imports": {
+    "@std/assert": "jsr:@std/assert@^1.0.11",
+    "@std/path": "jsr:@std/path@^1.1.6",
+    "@std/dotenv": "jsr:@std/dotenv@^0.225.8",
+    "evt": "npm:evt@^2.5.9",
+    "zod": "npm:zod@^4.6.7"
+  },
+  "tasks": {
+    "start": "deno run --allow-net --allow-read=./ --allow-run=deno --allow-env=HOSTNAME,PORT,FUNCTIONS_SUBDOMAIN,LOCAL_TASK_DIR api/index.ts",
+    "dev": "deno run --watch --allow-net --allow-read=./ --allow-run=deno --allow-env=HOSTNAME,PORT,FUNCTIONS_SUBDOMAIN,LOCAL_TASK_DIR api/index.ts",
+    "start:inspect": "deno run --inspect --allow-net --allow-read=./ --allow-run=deno --allow-env=HOSTNAME,PORT,FUNCTIONS_SUBDOMAIN,LOCAL_TASK_DIR api/index.ts",
+    "client": "deno run --allow-net client/client.ts",
+    "fmt": "deno fmt AGENTS.md README.md docs/architecture.md deno.json api client scripts types.ts tests",
+    "fmt:check": "deno fmt --check AGENTS.md README.md docs/architecture.md deno.json api client scripts types.ts tests",
+    "lint": "deno lint api client types.ts tests",
+    "check": "deno check api client types.ts tests",
+    "test": "deno test tests/unit tests/integration --allow-read",
+    "test:unit": "deno test tests/unit --allow-read",
+    "test:integration": "deno test tests/integration --allow-read",
+    "test:e2e": "deno test tests/e2e --allow-net --allow-read --allow-write=tests/e2e --allow-run --allow-env",
+    "test:all": "deno task test && deno task test:e2e",
+    "loadtest:task": "deno run --allow-net scripts/loadtest-task.js",
+    "loadtest:tab": "deno run --allow-net scripts/loadtest-tab.js"
+  },
+  "fmt": {
+    "lineWidth": 100,
+    "indentWidth": 2,
+    "semiColons": true,
+    "singleQuote": true
+  },
+  "lint": {
+    "rules": {
+      "tags": [
+        "recommended"
+      ]
+    }
+  },
+  "compilerOptions": {
+    "lib": [
+      "deno.window"
+    ]
+  },
+  "exclude": [
+    "examples/",
+    "tests/e2e/.fixtures-*/"
+  ]
+}

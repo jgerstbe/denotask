@@ -1,0 +1,74 @@
+{
+  "version": "5",
+  "specifiers": {
+    "jsr:@std/assert@^1.0.11": "1.0.19",
+    "jsr:@std/dotenv@~0.225.8": "0.225.8",
+    "jsr:@std/internal@^1.0.12": "1.0.14",
+    "jsr:@std/internal@^1.0.14": "1.0.14",
+    "jsr:@std/path@^1.1.6": "1.1.6",
+    "npm:evt@^2.5.9": "2.5.9",
+    "npm:zod@^4.6.7": "4.6.7"
+  },
+  "jsr": {
+    "@std/assert@1.0.19": {
+      "integrity": "eaada96ee120cb980bc47e040f82814d786fe8162ecc53c91d8df60b8755991e",
+      "dependencies": [
+        "jsr:@std/internal@^1.0.12"
+      ]
+    },
+    "@std/dotenv@0.225.8": {
+      "integrity": "27b8c1a9d00cbf938345a5924487c04d9b27bdd7e7bd1983f54bcf76d0a0174a"
+    },
+    "@std/internal@1.0.14": {
+      "integrity": "291516b3d4c35024d6ffbc0a9df5bf4c64116e05b50012cf846710152d2ffdf7"
+    },
+    "@std/path@1.1.6": {
+      "integrity": "c68485c2a4dfbb5ae3cc74fae4e8c4e5d874cf8a8ed12927917235c758b46cbe",
+      "dependencies": [
+        "jsr:@std/internal@^1.0.14"
+      ]
+    }
+  },
+  "npm": {
+    "evt@2.5.9": {
+      "integrity": "sha512-GpjX476FSlttEGWHT8BdVMoI8wGXQGbEOtKcP4E+kggg+yJzXBZN2n4x7TS/zPBJ1DZqWI+rguZZApjjzQ0HpA==",
+      "dependencies": [
+        "minimal-polyfills",
+        "run-exclusive",
+        "tsafe"
+      ]
+    },
+    "minimal-polyfills@2.2.3": {
+      "integrity": "sha512-oxdmJ9cL+xV72h0xYxp4tP2d5/fTBpP45H8DIOn9pASuF8a3IYTf+25fMGDYGiWW+MFsuog6KD6nfmhZJQ+uUw=="
+    },
+    "run-exclusive@2.2.19": {
+      "integrity": "sha512-K3mdoAi7tjJ/qT7Flj90L7QyPozwUaAG+CVhkdDje4HLKXUYC3N/Jzkau3flHVDLQVhiHBtcimVodMjN9egYbA==",
+      "dependencies": [
+        "minimal-polyfills"
+      ]
+    },
+    "tsafe@1.8.12": {
+      "integrity": "sha512-nFRqW0ttu/2o6XTXsHiVZWJBCOaxhVqZLg7dgs3coZNsCMPXPfwz+zPHAQA+70fNnVJLAPg1EgGIqK9Q84tvAw=="
+    },
+    "zod@4.6.7": {
+      "integrity": "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg=="
+    }
+  },
+  "remote": {
+    "https://deno.land/x/cowsay@1.1/mod.ts": "35af23e05c6f8b9826bb19e226f2bc8ad7898a3ed6cf216c7d1f332a4a108e1e",
+    "https://deno.land/x/cowsay@1.1/src/balloon.ts": "37e5b8d92de41918e890f8118e316563c247aef24d05a5dd6016bf94dc05b7b8",
+    "https://deno.land/x/cowsay@1.1/src/cows.ts": "53d7d1b9c306fe225a8ca9d48daec10abdeb6f3ace3f9799425a6809c8097c8d",
+    "https://deno.land/x/cowsay@1.1/src/cows/cows.ts": "673e564ad6ba62c4add008c439b78cf95fbdc5520a682f25808ad6728a48c4e3",
+    "https://deno.land/x/cowsay@1.1/src/faces.ts": "a9bb8fda1a42b072ee48c267497b01fc1f17c401a7efd995fac7394cd9fb0cdc",
+    "https://deno.land/x/cowsay@1.1/src/replacer.ts": "5bf60fb992ff76eef9c140a144bef0c1efedfaa2d5f2e798541df1c9cd4af223"
+  },
+  "workspace": {
+    "dependencies": [
+      "jsr:@std/assert@^1.0.11",
+      "jsr:@std/dotenv@~0.225.8",
+      "jsr:@std/path@^1.1.6",
+      "npm:evt@^2.5.9",
+      "npm:zod@^4.6.7"
+    ]
+  }
+}
