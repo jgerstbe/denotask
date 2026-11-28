@@ -1,23 +1,228 @@
 # denotask
-Denotask is a poor mans deno edge runtime. It spins up a webserver using deno and matches a subdomain path with a local folder to execute a deno script inside that folder.
-Thanks to the ["secure by default"]((https://deno.land/manual/basics/permissions)) deno runtime these user provided scripts can be executed with restricted permissions:
-- `allow-net` to download deno packages and interact with external apis
-- `allow-read` restricted to the folder containing the script and needed library files or the ipc between the server and the scripts deno process
 
-The name is inspired by the shut down webtask.io service which was provided by auth0.
+denotask is a lightweight Deno-based function runtime that maps incoming subdomains to local task
+folders and executes task scripts on demand.
 
-## Setup
-- copy (and edit) the env file
-    ```bash
-    cp .env.example .env
-    ```
-- as the routing is based on subdmains you need to **setup a reverse proxy** or add the needed entries to your hostfile
-    - http://weather.denotask.localhost:4505/?lat=59.91&long=10.75 would execute the script in `<project-path>/examples/weather/index.ts` with the default configuration
-- run it with docker
-    ```bash
-    docker compose up
-    ```
-- or run it locally
-    ```bash
-    deno run --allow-net --allow-read="./" --allow-run="deno" --allow-env="HOSTNAME,PORT,WS_HOSTNAME,WS_PORT,FUNCTIONS_SUBDOMAIN,LOCAL_TASK_DIR" index.ts
-    ```
+This repository contains the server runtime, a reference tab client and example tasks.
+
+## Features
+
+- Subdomain-based task routing for local scripts
+- Support for both `index.ts` and `index.js` task entrypoints
+- Isolated task execution using Deno permissions
+- Per-request task process execution with timeout handling
+- WebSocket-based IPC between the server and spawned task handler runtime
+- Additional tab-based WebSocket routing mode for long-lived external handlers
+- Docker and local runtime options
+- Modern Deno project configuration via `deno.json`
+
+## How it works in short
+
+1. Incoming HTTP request is parsed by the server in `api/index.ts`.
+2. Hostname pattern decides task mode:
+   - `<task>.<FUNCTIONS_SUBDOMAIN>.<base-domain>` triggers local task execution
+   - `<task>.tab.<base-domain>` forwards to a registered WebSocket tab handler
+3. For local tasks, denotask spawns a new `deno run` process for the task script and exchanges the
+   request and response over WebSocket IPC.
+4. Result is converted into an HTTP response and returned to the caller.
+
+For full internals, see `docs/architecture.md`.
+
+## Prerequisites
+
+- Deno installed locally for non-Docker runs
+- Docker + Docker Compose for containerized runs
+- `*.localhost` resolution (built in on macOS) or a wildcard DNS + reverse proxy setup, see
+  [Routing and hostname setup](#routing-and-hostname-setup)
+
+## Configuration
+
+Copy environment template:
+
+```bash
+cp .env.example .env
+```
+
+Current variables in `.env.example`:
+
+- `HOSTNAME` default bind address
+- `PORT` HTTP server port
+- `WS_HOSTNAME` reserved variable currently not used by core flow
+- `WS_PORT` reserved variable currently not used by core flow
+- `FUNCTIONS_SUBDOMAIN` logical subdomain namespace for local functions
+- `LOCAL_TASK_DIR` base folder for task scripts
+
+Example defaults:
+
+```env
+HOSTNAME=0.0.0.0
+PORT=4505
+FUNCTIONS_SUBDOMAIN='denotask'
+LOCAL_TASK_DIR='examples'
+```
+
+## Routing and hostname setup
+
+Routing is purely hostname-based. The server looks at the first two labels of the `Host` header:
+
+| Host pattern                      | Route                                             |
+| --------------------------------- | ------------------------------------------------- |
+| `<task>.<FUNCTIONS_SUBDOMAIN>.*`  | local task in `<LOCAL_TASK_DIR>/<task>/`          |
+| `<tab>.tab.*`                     | tab handler registered over WebSocket             |
+| `<FUNCTIONS_SUBDOMAIN>.*` + `/ws` | WebSocket endpoint for tab clients (bearer token) |
+
+Everything after the second label is ignored, so the same server answers for
+`hello.denotask.localhost`, `hello.denotask.example.com` and so on.
+
+With the example `.env` above, this request:
+
+`http://weather.denotask.localhost:4505/?lat=59.91&long=10.75`
+
+maps to:
+
+`./examples/weather/index.ts` (or `index.js` fallback)
+
+### Local development
+
+No `/etc/hosts` entries are needed on macOS: the system resolver maps every `*.localhost` name (for
+example `hello.denotask.localhost` or `hello.tab.localhost`) to `127.0.0.1` / `::1`. Browsers and
+`curl` do the same on every platform.
+
+On Linux, `*.localhost` resolves automatically when `systemd-resolved` is active. Otherwise add each
+name you need to `/etc/hosts` (it does not support wildcards):
+
+```
+127.0.0.1 denotask.localhost hello.denotask.localhost hello.tab.localhost
+```
+
+You can also skip name resolution and set the `Host` header yourself:
+
+```bash
+curl -H "Host: hello.denotask.localhost:4505" "http://127.0.0.1:4505/?name=you"
+```
+
+### Deployment behind a reverse proxy
+
+Point a wildcard DNS record (for example `*.example.com`) at the proxy and forward all subdomains to
+denotask's `PORT` with the original `Host` header preserved. Requests then use
+`http://<task>.<FUNCTIONS_SUBDOMAIN>.example.com` and `http://<tab>.tab.example.com`.
+
+`HOSTNAME` is also used as the address spawned task processes connect back to
+(`ws://HOSTNAME:PORT/ws`), so it must be reachable from the server itself (`0.0.0.0`, `localhost` or
+`127.0.0.1`).
+
+## Run with Docker
+
+```bash
+docker compose up --build
+```
+
+Notes:
+
+- `docker-compose.yml` mounts `.env` into `/app/.env`
+- `./examples` is mounted read-write to `/app/examples`
+- Container entrypoint runs `deno task start`
+
+## Run locally
+
+```bash
+deno task start
+```
+
+With file watching or the inspector:
+
+```bash
+deno task dev
+deno task start:inspect
+```
+
+Direct fallback without tasks:
+
+```bash
+deno run --allow-net --allow-read=./ --allow-run=deno --allow-env=HOSTNAME,PORT,WS_HOSTNAME,WS_PORT,FUNCTIONS_SUBDOMAIN,LOCAL_TASK_DIR api/index.ts
+```
+
+Useful developer tasks:
+
+```bash
+deno task check
+deno task lint
+deno task fmt:check
+deno task test
+```
+
+## Authoring a local task
+
+Each task lives under:
+
+`<LOCAL_TASK_DIR>/<task-name>/index.ts` or `index.js`
+
+A task must import and call the shared handler registration from `api/handler.ts`, then return a
+response matching the simple denotask response shape.
+
+High-level response fields:
+
+- `status` HTTP status code
+- `payload` string or object
+- optional `mime` content type
+
+Examples are available under:
+
+- `examples/hello`
+- `examples/weather`
+- `examples/demo`
+- `examples/hello-js`
+
+Important policy: files in `examples/` are intentionally left as user-facing reference scripts and
+keep direct package imports (no dependency mapping enforced there).
+
+## Tab handler mode
+
+Tab mode allows external WebSocket clients to register handlers for `<task>.tab.<base-domain>`
+routes.
+
+Reference client:
+
+- `client/client.ts` (run with `deno task client`)
+
+The client sends a registration message:
+
+```json
+{
+  "type": "registerHandler",
+  "tab": "hello"
+}
+```
+
+After registration, incoming HTTP requests to `hello.tab.<base-domain>` are forwarded over WebSocket
+and must be answered with a matching `requestId`.
+
+## Test helpers
+
+- `scripts/loadtest-task.js` load script for local function route checks (`deno task loadtest:task`)
+- `scripts/loadtest-tab.js` load script for tab route checks (`deno task loadtest:tab`)
+
+## Security model
+
+denotask relies on Deno permission flags for spawned task processes.
+
+Local task process is started with:
+
+- `--allow-net`
+- `--allow-read=<task-folder>,<handler.ts>,<types.ts>`
+
+Server runtime itself requires additional permissions to start processes and read environment
+variables.
+
+## Known limitations
+
+- Single in-memory server process with no shared state across instances
+- Tab handlers are in-memory registrations and reset on restart
+- Fixed request timeout currently set to 5 seconds in task forwarding paths
+- Authentication token list for `/ws` is currently hardcoded in server code
+
+## Architecture documentation
+
+Detailed internal design, message contracts, and runtime sequences are documented in:
+
+- `docs/architecture.md`
