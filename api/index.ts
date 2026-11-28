@@ -12,7 +12,7 @@ const env = (key: string) => Deno.env.get(key) ?? dotenv[key];
 
 const HOSTNAME = env('HOSTNAME') || '127.0.0.1';
 const PORT = Number(env('PORT')) || 4505;
-const FUNCTIONS_SUBDOMAIN = env('FUNCTIONS_SUBDOMAIN') || 's';
+const FUNCTIONS_SUBDOMAIN = env('FUNCTIONS_SUBDOMAIN') || 'denotask';
 const TAB_SUBDOMAIN = 'tab';
 const LOCAL_TASK_DIR = env('LOCAL_TASK_DIR') || 'examples';
 const IPC_URL = `${HOSTNAME}:${PORT}/ws`;
