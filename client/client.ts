@@ -1,4 +1,4 @@
-const ws = new WebSocket('ws://denotask.mba.ampere.jgerstbe.de/ws?bearerToken=helloiamhere');
+const ws = new WebSocket('ws://denotask.localhost:4505/ws?bearerToken=helloiamhere');
 ws.onopen = () =>
   ws.send(JSON.stringify({
     'type': 'registerHandler',

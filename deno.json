@@ -19,13 +19,15 @@
     "dev": "deno run --watch --allow-net --allow-read=./ --allow-run=deno --allow-env=HOSTNAME,PORT,WS_HOSTNAME,WS_PORT,FUNCTIONS_SUBDOMAIN,LOCAL_TASK_DIR api/index.ts",
     "start:inspect": "deno run --inspect --allow-net --allow-read=./ --allow-run=deno --allow-env=HOSTNAME,PORT,WS_HOSTNAME,WS_PORT,FUNCTIONS_SUBDOMAIN,LOCAL_TASK_DIR api/index.ts",
     "client": "deno run --allow-net client/client.ts",
-    "fmt": "deno fmt AGENTS.md README.md docs/architecture.md deno.json api types.ts tests",
-    "fmt:check": "deno fmt --check AGENTS.md README.md docs/architecture.md deno.json api types.ts tests",
-    "lint": "deno lint api/index.ts api/handleTask.ts api/handleTab.ts api/WebSocketServer.ts api/handler.ts types.ts tests",
-    "check": "deno check api/index.ts api/handleTask.ts api/handleTab.ts api/WebSocketServer.ts api/handler.ts types.ts",
+    "fmt": "deno fmt AGENTS.md README.md docs/architecture.md deno.json api client scripts types.ts tests",
+    "fmt:check": "deno fmt --check AGENTS.md README.md docs/architecture.md deno.json api client scripts types.ts tests",
+    "lint": "deno lint api client types.ts tests",
+    "check": "deno check api client types.ts tests",
     "test": "deno test tests --allow-read",
     "test:unit": "deno test tests/unit --allow-read",
-    "test:integration": "deno test tests/integration --allow-read"
+    "test:integration": "deno test tests/integration --allow-read",
+    "loadtest:task": "deno run --allow-net scripts/loadtest-task.js",
+    "loadtest:tab": "deno run --allow-net scripts/loadtest-tab.js"
   },
   "fmt": {
     "lineWidth": 100,
@@ -46,7 +48,6 @@
     ]
   },
   "exclude": [
-    "client-web/",
     "examples/"
   ]
 }
