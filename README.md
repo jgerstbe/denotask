@@ -45,12 +45,16 @@ cp .env.example .env
 
 Current variables in `.env.example`:
 
-- `HOSTNAME` default bind address
-- `PORT` HTTP server port
-- `FUNCTIONS_SUBDOMAIN` logical subdomain namespace for local functions
-- `LOCAL_TASK_DIR` base folder for task scripts
+| Variable              | Default     | Purpose                                                   |
+| --------------------- | ----------- | --------------------------------------------------------- |
+| `HOSTNAME`            | `127.0.0.1` | bind address, also used by task processes to connect back |
+| `PORT`                | `4505`      | HTTP and WebSocket port                                   |
+| `FUNCTIONS_SUBDOMAIN` | `denotask`  | subdomain namespace for local tasks                       |
+| `LOCAL_TASK_DIR`      | `examples`  | base folder for task scripts                              |
 
-Example defaults:
+Values from the environment take precedence over `.env`. Other keys in `.env` are ignored.
+
+Example `.env`:
 
 ```env
 HOSTNAME=0.0.0.0

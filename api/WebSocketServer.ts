@@ -37,7 +37,6 @@ export class WebSocketServer {
   }
 
   private sendClientConnectedEvent(uuid: string) {
-    console.log(`Sending connected event for client ${uuid}.`);
     this.clientEventBus.post({
       clientId: uuid,
       type: 'CONNECTED',
@@ -47,7 +46,7 @@ export class WebSocketServer {
   private removeClient(uuid: string) {
     this.handlers.forEach((value, key) => {
       if (value === uuid) {
-        console.log(`Removed client ${uuid} as handler for ${key}`);
+        console.log(`[TAB] Removed client ${uuid} as handler for tab ${key}`);
         this.handlers.delete(key);
       }
     });
@@ -77,7 +76,6 @@ export class WebSocketServer {
     if (!client) return new Error('Client not found.');
     const ctx = Evt.newCtx();
     client.bus.attach(ctx, callback);
-    console.log('Handler length', client.bus.getHandlers().length);
     return ctx;
   }
 
@@ -104,7 +102,6 @@ export class WebSocketServer {
         // i can not use the returned value here at the moment as the custom request/response object will be empty
         // therefore i still use messageBody
         WsTaskSchema.parse(messageBody);
-        console.log(`[IPC] Got message from ${client.id}:`, messageBody);
       } catch {
         const msg = `[${client.id}] Error while parsing messageBody: ${ev.data}`;
         safeWebsocketSend(client.socket, msg);
@@ -112,10 +109,7 @@ export class WebSocketServer {
       }
       client.bus.post(messageBody);
     };
-    client.socket.onclose = (closed) => {
-      console.log(
-        `[IPC] WS client connection closed for: ${client.id} with Code/Reason ${closed.code} ${closed.reason}`,
-      );
+    client.socket.onclose = () => {
       client.bus.post({ type: 'CLOSE' });
       this.removeClient(client.id);
     };
@@ -124,7 +118,7 @@ export class WebSocketServer {
 
   private attachClientHandler(client: WebSocketClient) {
     client.socket.onopen = () => {
-      console.log(`WS client connection opend for: ${client.id}`);
+      console.log(`[TAB] WS client connected: ${client.id}`);
       safeWebsocketSend(client.socket, `You are Client ${client.id}`);
       client.bus.post({ type: 'OPEN' });
     };
@@ -135,7 +129,6 @@ export class WebSocketServer {
         // i can not use the returned value here at the moment as the custom request/response object will be empty
         // therefore i still use messageBody
         WsTaskSchema.parse(messageBody);
-        console.log(`[TAB] Got message from ${client.id}:`, messageBody);
       } catch {
         const msg = `[${client.id}] Error while parsing messageBody: ${ev.data}`;
         safeWebsocketSend(client.socket, msg);
@@ -152,6 +145,7 @@ export class WebSocketServer {
         }
         const msg = `[${client.id}] Successfully set as handler for tab ${registering.data.tab}`;
         safeWebsocketSend(client.socket, msg);
+        console.log(`[TAB] ${client.id} registered as handler for tab ${registering.data.tab}`);
         this.handlers.set(registering.data.tab, client.id);
         return;
       }
@@ -222,11 +216,9 @@ export async function sendReceiveTask(
   taskUrl: string,
   clientId: string,
   denotaskRequest: DenotaskRequest,
+  requestId: string = crypto.randomUUID(),
 ) {
-  const requestId = crypto.randomUUID();
-
   const denotaskResponse = await new Promise<WsTaskResponse>((resolve, reject) => {
-    console.log('HANDLING', taskUrl, requestId);
     const request: WsTaskRequest = {
       requestId: requestId,
       request: denotaskRequest,
@@ -234,11 +226,7 @@ export async function sendReceiveTask(
     server.sendToClient(clientId, request);
 
     const ctx = server.onClientMessage(clientId, (data: WsTaskResponse) => {
-      console.log(`tabHandler for requestId ${requestId}:  got a response`, data);
-      console.log(data.requestId, requestId);
-      console.log(`ctx`, ctx);
       if (data.requestId !== requestId) return;
-      console.log(`tabHandler got a response for requestId ${requestId}:`, data.response);
       (ctx as Ctx<void>).done();
       clearTimeout(timeout);
       resolve(data);
@@ -246,11 +234,11 @@ export async function sendReceiveTask(
 
     // TODO should we return erros as json?
     const timeout = setTimeout(() => {
-      console.log('Listener timeout:', taskUrl, requestId);
+      console.warn(`[TAB ${taskUrl}] ${requestId} timed out after 5000 ms`);
       const error = new Error('No response received from upstream handler.');
       (ctx as Ctx<void>).abort(error);
       reject({
-        status: HttpStatus.MISSDIRECTED_REQUEST,
+        status: HttpStatus.GATEWAY_TIMEOUT,
         payload: error.message,
       });
     }, 5000);

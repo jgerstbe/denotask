@@ -43,7 +43,9 @@ Responsibilities:
 - Announces temporary IPC client credentials via `WebSocketServer.announceClient`
 - Spawns task process with `deno run`
 - Waits for WebSocket client connection and matching task response
-- Applies timeout protection
+- Applies a 5000 ms timeout to the whole task lifecycle and kills the task process on timeout
+- Fails fast with `502` when the task process exits without responding
+- Logs task stdout, stderr and non-zero exit codes after the request
 - Normalizes payload to string and sets response content type
 - Adds `X-DENOTASK-TRACE-ID` header
 
@@ -56,7 +58,7 @@ Responsibilities:
 - Looks up registered tab handler client ID from in-memory map
 - Uses `sendReceiveTask` to forward request over WebSocket
 - Converts non-string payloads to JSON string
-- Writes HTTP response to caller
+- Writes HTTP response to caller, including the `X-DENOTASK-TRACE-ID` header
 
 ### 4. WebSocket lifecycle and routing hub
 
@@ -209,11 +211,21 @@ Implication:
 
 ## Error and timeout behavior
 
-- Local and tab forwarding paths both use fixed timeout window of 5000 ms
-- Timeout causes request failure response
+All responses from task and tab routes carry an `X-DENOTASK-TRACE-ID` header.
+
+| Situation                                   | Status |
+| ------------------------------------------- | ------ |
+| Missing task script (`index.ts`/`index.js`) | `404`  |
+| Task callback throws                        | `500`  |
+| Task process exits without a response       | `502`  |
+| No tab handler registered for the tab       | `503`  |
+| Task or tab handler does not answer in 5 s  | `504`  |
+
+Other behavior:
+
 - Invalid WebSocket payloads are logged and rejected
-- Missing task script file returns `404`
-- Missing tab handler returns `500`
+- The server logs one line per request (`METHOD host/path -> status (ms)`); internal IPC upgrades
+  from task processes are not logged
 
 ## Design tradeoffs
 

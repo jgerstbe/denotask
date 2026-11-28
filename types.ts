@@ -12,6 +12,9 @@ export enum HttpStatus {
   METHOD_NOT_ALLOWED = 405,
   MISSDIRECTED_REQUEST = 421,
   INTERNAL_SERVER_ERROR = 500,
+  BAD_GATEWAY = 502,
+  SERVICE_UNAVAILABLE = 503,
+  GATEWAY_TIMEOUT = 504,
 }
 
 export type DenotaskRequest = {
