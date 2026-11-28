@@ -32,3 +32,4 @@ Examples:
 - `pkgx deno task check`
 - `pkgx deno task lint`
 - `pkgx deno task test`
+- `pkgx deno task test:e2e`

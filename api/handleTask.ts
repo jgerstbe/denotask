@@ -35,6 +35,7 @@ export async function handleLocalTask(
         wss.host,
         scriptFolderPath,
       ],
+      stdin: 'null',
       stdout: 'piped',
       stderr: 'piped',
     }).spawn();

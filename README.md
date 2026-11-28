@@ -150,7 +150,9 @@ Useful developer tasks:
 deno task check
 deno task lint
 deno task fmt:check
-deno task test
+deno task test      # unit + integration
+deno task test:e2e  # end-to-end, see below
+deno task test:all
 ```
 
 ## Authoring a local task
@@ -199,7 +201,23 @@ The client sends a registration message:
 After registration, incoming HTTP requests to `hello.tab.<base-domain>` are forwarded over WebSocket
 and must be answered with a matching `requestId`.
 
-## Test helpers
+## Tests
+
+`deno task test:e2e` runs `tests/e2e/server.test.ts` against a real server. It starts `api/index.ts`
+with the same permissions as `deno task start` on a free port and generates throwaway task fixtures
+under `tests/e2e/.fixtures-*` (removed after the run). It covers:
+
+- routing: unknown subdomains, `/ws` authentication
+- local tasks: JSON and `index.js` tasks, POST bodies, missing (`404`), throwing (`500`), broken
+  (`502`) and hanging (`504`, process killed) tasks, 20 parallel requests
+- tab handlers: no handler (`503`), answers, JSON payloads, duplicate registration, 50 parallel
+  requests, timeout (`504`), cleanup on disconnect
+- trace ids and logging
+
+The suite connects to `*.localhost` names, which resolve out of the box on macOS and with
+`systemd-resolved`. It needs no `.env` and does not touch `examples/`.
+
+Load scripts for a manually started server (`deno task start`):
 
 - `scripts/loadtest-task.js` load script for local function route checks (`deno task loadtest:task`)
 - `scripts/loadtest-tab.js` load script for tab route checks (`deno task loadtest:tab`)
