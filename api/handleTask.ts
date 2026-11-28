@@ -110,6 +110,15 @@ export async function handleLocalTask(
   }
 }
 
+/** True when `<LOCAL_TASK_DIR>/<name>` is a folder. */
+export async function taskExists(LOCAL_TASK_DIR: string, name: string) {
+  try {
+    return (await Deno.stat(resolve(Deno.cwd(), LOCAL_TASK_DIR, name))).isDirectory;
+  } catch {
+    return false;
+  }
+}
+
 class TaskTimeoutError extends Error {}
 class TaskExitedError extends Error {}
 

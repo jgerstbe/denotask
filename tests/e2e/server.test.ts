@@ -1,5 +1,6 @@
 import { assert, assertEquals, assertMatch, assertStringIncludes } from '@std/assert';
 import {
+  addEchoTask,
   BEARER_TOKEN,
   connectTabClient,
   createTaskFixtures,
@@ -27,13 +28,17 @@ Deno.test({
   async fn(t) {
     const taskDir = await createTaskFixtures();
     const server = await startServer(taskDir);
+    // Tasks and tabs share the <name>.<FUNCTIONS_SUBDOMAIN> namespace.
     const task = (name: string, path = '/') => server.url(`${name}.${FUNCTIONS_SUBDOMAIN}`, path);
-    const tab = (name: string, path = '/') => server.url(`${name}.tab`, path);
+    const tab = task;
 
     try {
       await t.step('*.localhost resolves to the local server', async () => {
         try {
-          const conn = await Deno.connect({ hostname: `x.tab.localhost`, port: server.port });
+          const conn = await Deno.connect({
+            hostname: `x.${FUNCTIONS_SUBDOMAIN}.localhost`,
+            port: server.port,
+          });
           conn.close();
         } catch (error) {
           throw new Error(
@@ -47,7 +52,7 @@ Deno.test({
         await t.step('unknown subdomain -> 404', async () => {
           const { response, body } = await timed(server.url('nope.other'));
           assertEquals(response.status, 404);
-          assertEquals(body, 'Not a denotask/tab subdomain.');
+          assertEquals(body, 'Not a denotask subdomain.');
         });
 
         await t.step('/ws without token -> 401', async () => {
@@ -134,11 +139,25 @@ Deno.test({
       });
 
       await t.step('tab handlers', async (t) => {
-        await t.step('no handler registered -> 503 with trace id', async () => {
-          const { response, body } = await timed(tab('hello'));
-          assertEquals(response.status, 503);
-          assertStringIncludes(body, 'No handler registered for tab "hello"');
+        await t.step('neither a task nor a tab handler -> 404 with trace id', async () => {
+          const { response } = await timed(tab('hello'));
+          assertEquals(response.status, 404);
           assertMatch(response.headers.get(TRACE_HEADER) ?? '', UUID);
+        });
+
+        await t.step('a tab named like a task folder is rejected', async () => {
+          const error = await registrationError('echo');
+          assertStringIncludes(error, 'a task with this name already exists');
+          const { response, body } = await timed(task('echo', '/?name=still'));
+          assertEquals(response.status, 200);
+          assertEquals(JSON.parse(body).name, 'still');
+        });
+
+        await t.step('a tab name that is not a lowercase DNS label is rejected', async () => {
+          for (const name of ['Hello', 'a.b', '../echo', '-x', '']) {
+            const error = await registrationError(name);
+            assertStringIncludes(error, 'lowercase DNS label', name);
+          }
         });
 
         const hello = await connectTabClient(server, 'hello', (request) => ({
@@ -171,14 +190,7 @@ Deno.test({
         });
 
         await t.step('a second handler for the same tab is rejected', async () => {
-          let error: unknown;
-          try {
-            const duplicate = await connectTabClient(server, 'hello', () => undefined);
-            await duplicate.close();
-          } catch (e) {
-            error = e;
-          }
-          assert(error instanceof Error && error.message.includes('alredy exists'));
+          assertStringIncludes(await registrationError('hello'), 'a handler already exists');
         });
 
         await t.step('50 parallel tab requests all get their own response', async () => {
@@ -202,6 +214,19 @@ Deno.test({
           await silent.close();
         });
 
+        await t.step('a task folder created after the tab registered takes over', async () => {
+          const later = await connectTabClient(server, 'later', () => ({
+            status: 200,
+            payload: 'from tab',
+          }));
+          assertEquals((await timed(tab('later'))).body, 'from tab');
+          await addEchoTask(taskDir, 'later');
+          const { response, body } = await timed(task('later', '/?name=task'));
+          assertEquals(response.status, 200);
+          assertEquals(JSON.parse(body).name, 'task');
+          await later.close();
+        });
+
         await t.step('handler is removed when its client disconnects', async () => {
           await hello.close();
           await waitFor(() =>
@@ -210,7 +235,7 @@ Deno.test({
             )
           );
           const { response } = await timed(tab('hello'));
-          assertEquals(response.status, 503);
+          assertEquals(response.status, 404);
         });
       });
 
@@ -237,9 +262,32 @@ Deno.test({
           assert(!server.logs.some((line) => line.includes(BEARER_TOKEN)));
         });
       });
+      await t.step('without TAB_TOKENS /ws is disabled -> 503', async () => {
+        const noTabs = await startServer(taskDir, { tabTokens: null });
+        try {
+          const { response, body } = await timed(
+            noTabs.url(FUNCTIONS_SUBDOMAIN, `/ws?bearerToken=${BEARER_TOKEN}`),
+          );
+          assertEquals(response.status, 503);
+          assertStringIncludes(body, 'TAB_TOKENS is not set');
+          assert(noTabs.logs.some((line) => line.includes('tab handlers are disabled')));
+        } finally {
+          await noTabs.stop();
+        }
+      });
     } finally {
       await server.stop();
       await Deno.remove(taskDir, { recursive: true });
+    }
+
+    async function registrationError(name: string): Promise<string> {
+      try {
+        const client = await connectTabClient(server, name, () => undefined);
+        await client.close();
+      } catch (error) {
+        return (error as Error).message;
+      }
+      throw new Error(`registering tab "${name}" was accepted`);
     }
   },
 });

@@ -10,7 +10,7 @@ function generateRandomString(length) {
 
 // Function to send a GET request and check for the 'name' query parameter
 async function sendRequestAndCheckResponse(nameValue) {
-  const url = `http://hello.tab.localhost:4505/?name=${
+  const url = `http://hello-tab.denotask.localhost:4505/?name=${
     encodeURIComponent(
       nameValue,
     )

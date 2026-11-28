@@ -1,6 +1,6 @@
 import { resolve, toFileUrl } from '@std/path';
 
-export const BEARER_TOKEN = 'helloiamhere';
+export const BEARER_TOKEN = `e2e-${crypto.randomUUID()}`;
 export const FUNCTIONS_SUBDOMAIN = 'denotask';
 
 const ROOT = resolve(import.meta.dirname!, '../..');
@@ -12,8 +12,26 @@ const ROOT = resolve(import.meta.dirname!, '../..');
  */
 export async function createTaskFixtures(): Promise<string> {
   const dir = await Deno.makeTempDir({ dir: resolve(ROOT, 'tests/e2e'), prefix: '.fixtures-' });
+  for (const [name, [file, source]] of Object.entries(taskSources())) {
+    await writeTask(dir, name, file, source);
+  }
+  return dir;
+}
+
+/** Adds a copy of the echo task under another name, for example while the server runs. */
+export async function addEchoTask(dir: string, name: string) {
+  const [file, source] = taskSources().echo;
+  await writeTask(dir, name, file, source);
+}
+
+async function writeTask(dir: string, name: string, file: string, source: string) {
+  await Deno.mkdir(`${dir}/${name}`);
+  await Deno.writeTextFile(`${dir}/${name}/${file}`, source);
+}
+
+function taskSources(): Record<string, [string, string]> {
   const handler = toFileUrl(resolve(ROOT, 'api/handler.ts')).href;
-  const tasks: Record<string, [string, string]> = {
+  return {
     echo: [
       'index.ts',
       `import { handleRequest } from '${handler}';
@@ -40,11 +58,6 @@ handleRequest(async (request) => ({ status: 200, mime: 'text/plain', payload: 'j
       `import { handleRequest } from '${handler}';\nhandleRequest(async () => { return {`,
     ],
   };
-  for (const [name, [file, source]] of Object.entries(tasks)) {
-    await Deno.mkdir(`${dir}/${name}`);
-    await Deno.writeTextFile(`${dir}/${name}/${file}`, source);
-  }
-  return dir;
 }
 
 export type TestServer = {
@@ -54,8 +67,14 @@ export type TestServer = {
   stop: () => Promise<void>;
 };
 
-/** Starts api/index.ts with exactly the permissions of the `start` task in deno.json. */
-export async function startServer(localTaskDir: string): Promise<TestServer> {
+/**
+ * Starts api/index.ts with exactly the permissions of the `start` task in deno.json.
+ * `tabTokens: null` starts it without TAB_TOKENS, which disables tab handlers.
+ */
+export async function startServer(
+  localTaskDir: string,
+  { tabTokens = `other-token,${BEARER_TOKEN}` }: { tabTokens?: string | null } = {},
+): Promise<TestServer> {
   const port = freePort();
   const config = JSON.parse(await Deno.readTextFile(resolve(ROOT, 'deno.json')));
   const args = (config.tasks.start as string).split(/\s+/).slice(1); // drop leading "deno"
@@ -68,6 +87,7 @@ export async function startServer(localTaskDir: string): Promise<TestServer> {
       PORT: String(port),
       FUNCTIONS_SUBDOMAIN,
       LOCAL_TASK_DIR: localTaskDir,
+      ...(tabTokens === null ? {} : { TAB_TOKENS: tabTokens }),
       NO_COLOR: '1',
     },
     stdin: 'null',
@@ -153,7 +173,7 @@ export async function connectTabClient(
     if (typeof message === 'string') {
       // Plain text status messages from the server.
       if (message.includes('Successfully set as handler')) registered.resolve();
-      if (message.includes('alredy exists')) registered.reject(new Error(message));
+      if (message.includes('Could not register')) registered.reject(new Error(message));
       return;
     }
     received.push(message);
