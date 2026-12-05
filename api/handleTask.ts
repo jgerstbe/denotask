@@ -1,34 +1,48 @@
 import type { Ctx } from 'evt';
 import { resolve } from '@std/path';
 import { ClientConnectionEvent, WebSocketServer } from './WebSocketServer.ts';
-import { DenotaskRequest, HttpStatus, SimpleDenotaskResponse, WsTaskResponse } from '../types.ts';
+import {
+  HttpStatus,
+  SimpleDenotaskResponse,
+  WireRequest,
+  WsTaskRequest,
+  WsTaskResponse,
+} from '../types.ts';
+import { toHttpResponse } from './protocol.ts';
 
-const TASK_TIMEOUT_MS = 5000;
+const API_DIR = import.meta.dirname!;
+const LIB_SCRIPT_PATH = resolve(API_DIR, 'handler.ts');
+const TYPES_PATH = resolve(API_DIR, '../types.ts');
+// Maps the `denotask` specifier to api/handler.ts for task code anywhere on disk.
+const TASK_CONFIG_PATH = resolve(API_DIR, 'task-config.json');
+/** How long a task process may keep running after its response (capped by the task timeout). */
+export const TASK_GRACE_MS = 1000;
 
 export async function handleLocalTask(
   wss: WebSocketServer,
-  denotaskRequest: DenotaskRequest,
+  wireRequest: WireRequest,
   LOCAL_TASK_DIR: string,
   taskUrl: string,
+  { traceId = crypto.randomUUID(), timeoutMs = 5000 }: { traceId?: string; timeoutMs?: number } =
+    {},
 ) {
-  const requestId = crypto.randomUUID();
+  const requestId = traceId;
   const traceHeader = { 'X-DENOTASK-TRACE-ID': requestId };
 
   try {
     const scriptFolderPath = resolve(Deno.cwd(), LOCAL_TASK_DIR, taskUrl);
-    const libScriptPath = resolve(Deno.cwd(), 'api/handler.ts');
-    const typesPath = resolve(Deno.cwd(), 'types.ts');
     const scriptPath = await findEntrypoint(scriptFolderPath);
     if (!scriptPath) {
       return new Response('Not Found', { status: HttpStatus.NOT_FOUND, headers: traceHeader });
     }
 
-    const { clientId, key } = wss.announceClient();
+    const { clientId, key } = wss.announceClient(taskUrl, requestId);
     const child = new Deno.Command('deno', {
       args: [
         'run',
+        `--config=${TASK_CONFIG_PATH}`,
         '--allow-net',
-        `--allow-read=${scriptFolderPath},${libScriptPath},${typesPath}`,
+        `--allow-read=${scriptFolderPath},${LIB_SCRIPT_PATH},${TYPES_PATH}`,
         scriptPath,
         clientId,
         key,
@@ -40,6 +54,16 @@ export async function handleLocalTask(
       stderr: 'piped',
     }).spawn();
     const output = child.output();
+    let exited = false;
+    let killedAfterResponse = false;
+    // Output is logged once the process is gone, without holding the HTTP response.
+    output.then(({ code, stdout, stderr }) => {
+      exited = true;
+      logTaskOutput(taskUrl, code, stdout, stderr, killedAfterResponse);
+    }).catch((error) => {
+      exited = true;
+      console.error(`[TASK ${taskUrl}] ${requestId} could not read the task output:`, error);
+    });
 
     let connectCtx: Ctx<void> | undefined;
     let responseCtx: Ctx<void> | undefined;
@@ -53,33 +77,29 @@ export async function handleLocalTask(
             if (response.requestId !== requestId) return;
             res(response.response);
           }) as Ctx<void>;
-          wss.sendToClient(clientId, {
-            id: requestId,
-            request: denotaskRequest,
-          });
+          const packet: WsTaskRequest = { id: requestId, request: wireRequest };
+          wss.sendToClient(clientId, packet);
         }) as Ctx<void>;
 
         // The timeout covers the whole lifecycle, including a task that never connects.
-        timeout = setTimeout(() => rej(new TaskTimeoutError()), TASK_TIMEOUT_MS);
+        timeout = setTimeout(() => rej(new TaskTimeoutError()), timeoutMs);
         // A task process that exits without answering fails fast instead of waiting for the timeout.
         output.then(() => rej(new TaskExitedError()), rej);
       });
 
-      if (typeof (denotaskResponse.payload) !== 'string') {
-        denotaskResponse.mime = 'application/json';
-        denotaskResponse.payload = JSON.stringify(denotaskResponse.payload);
-      }
+      // A task that answered but keeps running (an interval, a server, an open socket) gets a
+      // short grace period to finish on its own, then it is killed. The response does not wait.
+      const graceMs = Math.min(TASK_GRACE_MS, timeoutMs);
+      setTimeout(() => {
+        if (exited) return;
+        killedAfterResponse = true;
+        killQuietly(child);
+      }, graceMs);
 
-      return new Response(denotaskResponse.payload as undefined, {
-        status: denotaskResponse.status,
-        headers: {
-          'Content-Type': denotaskResponse.mime || 'text/html',
-          ...traceHeader,
-        },
-      });
+      return toHttpResponse(denotaskResponse, requestId, 'text/html; charset=utf-8');
     } catch (error) {
       if (error instanceof TaskTimeoutError) {
-        console.warn(`[TASK ${taskUrl}] ${requestId} timed out after ${TASK_TIMEOUT_MS} ms`);
+        console.warn(`[TASK ${taskUrl}] ${requestId} timed out after ${timeoutMs} ms`);
         killQuietly(child);
         return new Response('No response received from task.', {
           status: HttpStatus.GATEWAY_TIMEOUT,
@@ -93,13 +113,13 @@ export async function handleLocalTask(
           headers: traceHeader,
         });
       }
+      killQuietly(child);
       throw error;
     } finally {
       clearTimeout(timeout);
+      wss.revokeClient(clientId);
       connectCtx?.done();
       responseCtx?.done();
-      const { code, stdout, stderr } = await output;
-      logTaskOutput(taskUrl, code, stdout, stderr);
     }
   } catch (error) {
     console.error(`[TASK ${taskUrl}] ${requestId} failed:`, error);
@@ -149,10 +169,13 @@ function logTaskOutput(
   code: number,
   stdout: Uint8Array,
   stderr: Uint8Array,
+  killedAfterResponse: boolean,
 ) {
   const out = decoder.decode(stdout).trim();
   const err = decoder.decode(stderr).trim();
   if (out) console.log(`[TASK ${taskUrl}] stdout:\n${out}`);
   if (err) console.error(`[TASK ${taskUrl}] stderr:\n${err}`);
-  if (code !== 0) console.error(`[TASK ${taskUrl}] exited with code ${code}`);
+  if (killedAfterResponse) {
+    console.warn(`[TASK ${taskUrl}] was still running after its response and was killed`);
+  } else if (code !== 0) console.error(`[TASK ${taskUrl}] exited with code ${code}`);
 }

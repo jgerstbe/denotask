@@ -13,7 +13,7 @@ handleRequest(async (request: DenotaskRequest): Promise<SimpleDenotaskResponse> 
     }
   }
   try {
-    const url = `https://api.open-meteo.com/v1/metno?latitude=${lat}&longitude=${long}&current=temperature_2m,relativehumidity_2m,apparent_temperature,rain&forecast_days=1`;
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${long}&current=temperature_2m,relativehumidity_2m,apparent_temperature,rain&forecast_days=1`;
     const weatherData = await(await fetch(url)).json();
     return {
       status: HttpStatus.OK,

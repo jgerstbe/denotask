@@ -1,6 +1,7 @@
 import { WebSocketServer } from './WebSocketServer.ts';
 import { sendReceiveTask } from './WebSocketServer.ts';
-import { DenotaskRequest, HttpStatus } from '../types.ts';
+import { HttpStatus, WireRequest } from '../types.ts';
+import { toHttpResponse } from './protocol.ts';
 
 type ErrorWithResponse = {
   status: number;
@@ -15,10 +16,12 @@ export function isErrorWithResponse(error: unknown): error is ErrorWithResponse 
 
 export async function handleTabTask(
   wss: WebSocketServer,
-  denotaskRequest: DenotaskRequest,
+  wireRequest: WireRequest,
   taskUrl: string,
+  { traceId = crypto.randomUUID(), timeoutMs = 5000 }: { traceId?: string; timeoutMs?: number } =
+    {},
 ) {
-  const requestId = crypto.randomUUID();
+  const requestId = traceId;
   const traceHeader = { 'X-DENOTASK-TRACE-ID': requestId };
 
   try {
@@ -35,23 +38,11 @@ export async function handleTabTask(
       wss,
       taskUrl,
       clientId,
-      denotaskRequest,
+      wireRequest,
       requestId,
+      timeoutMs,
     );
-    const denotaskResponse = wsTaskResponse.response;
-
-    if (typeof (denotaskResponse.payload) !== 'string') {
-      denotaskResponse.mime = 'application/json';
-      denotaskResponse.payload = JSON.stringify(denotaskResponse.payload);
-    }
-
-    return new Response(denotaskResponse.payload as undefined, {
-      status: denotaskResponse.status,
-      headers: {
-        'Content-Type': denotaskResponse.mime || 'text/plain',
-        ...traceHeader,
-      },
-    });
+    return toHttpResponse(wsTaskResponse.response, requestId, 'text/plain; charset=utf-8');
   } catch (error) {
     if (isErrorWithResponse(error)) {
       return new Response(error.payload, { status: error.status, headers: traceHeader });

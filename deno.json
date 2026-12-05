@@ -7,6 +7,7 @@
     "frozen": false
   },
   "imports": {
+    "denotask": "./api/handler.ts",
     "@std/assert": "jsr:@std/assert@^1.0.11",
     "@std/path": "jsr:@std/path@^1.1.6",
     "@std/dotenv": "jsr:@std/dotenv@^0.225.8",
@@ -14,14 +15,17 @@
     "zod": "npm:zod@^4.6.7"
   },
   "tasks": {
-    "start": "deno run --allow-net --allow-read=./ --allow-run=deno --allow-env=HOSTNAME,PORT,FUNCTIONS_SUBDOMAIN,LOCAL_TASK_DIR,TAB_TOKENS api/index.ts",
-    "dev": "deno run --watch --allow-net --allow-read=./ --allow-run=deno --allow-env=HOSTNAME,PORT,FUNCTIONS_SUBDOMAIN,LOCAL_TASK_DIR,TAB_TOKENS api/index.ts",
-    "start:inspect": "deno run --inspect --allow-net --allow-read=./ --allow-run=deno --allow-env=HOSTNAME,PORT,FUNCTIONS_SUBDOMAIN,LOCAL_TASK_DIR,TAB_TOKENS api/index.ts",
-    "client": "deno run --allow-net --allow-read=.env --allow-env=DENOTASK_WS_URL,TAB_NAME,TAB_TOKEN client/client.ts",
-    "fmt": "deno fmt AGENTS.md README.md docs/architecture.md deno.json api client scripts types.ts tests",
-    "fmt:check": "deno fmt --check AGENTS.md README.md docs/architecture.md deno.json api client scripts types.ts tests",
-    "lint": "deno lint api client types.ts tests",
-    "check": "deno check api client types.ts tests",
+    "start": "deno run --allow-net --allow-read=./ --allow-run=deno --allow-env=HOSTNAME,PORT,FUNCTIONS_SUBDOMAIN,LOCAL_TASK_DIR,TAB_TOKENS,ADMIN_API_KEYS,TASK_TIMEOUT_MS,MAX_BODY_BYTES api/index.ts",
+    "dev": "deno run --watch --allow-net --allow-read=./ --allow-run=deno --allow-env=HOSTNAME,PORT,FUNCTIONS_SUBDOMAIN,LOCAL_TASK_DIR,TAB_TOKENS,ADMIN_API_KEYS,TASK_TIMEOUT_MS,MAX_BODY_BYTES api/index.ts",
+    "start:inspect": "deno run --inspect --allow-net --allow-read=./ --allow-run=deno --allow-env=HOSTNAME,PORT,FUNCTIONS_SUBDOMAIN,LOCAL_TASK_DIR,TAB_TOKENS,ADMIN_API_KEYS,TASK_TIMEOUT_MS,MAX_BODY_BYTES api/index.ts",
+    "start:admin": "deno run --allow-read=./ --allow-run=deno --allow-env=LOCAL_TASK_DIR,ADMIN_WEB_DIR admin/launch.ts",
+    "dev:admin": "deno run --allow-read=./ --allow-run=deno --allow-env=LOCAL_TASK_DIR,ADMIN_WEB_DIR admin/launch.ts --watch",
+    "client": "deno run --allow-net --allow-read=.env --allow-env=DENOTASK_WS_URL,TAB_NAME,TAB_TOKEN,TAB_TOKENS,ADMIN_API_KEYS client/client.ts",
+    "proxy": "deno run --allow-net --allow-read=.env --allow-env=DENOTASK_WS_URL,TAB_NAME,TAB_TOKEN,TAB_TOKENS,ADMIN_API_KEYS,PROXY_TARGET client/proxy.ts",
+    "fmt": "deno fmt AGENTS.md README.md docs/architecture.md deno.json admin api client scripts types.ts tests",
+    "fmt:check": "deno fmt --check AGENTS.md README.md docs/architecture.md deno.json admin api client scripts types.ts tests",
+    "lint": "deno lint admin api client types.ts tests",
+    "check": "deno check admin api client types.ts tests",
     "test": "deno test tests/unit tests/integration --allow-read",
     "test:unit": "deno test tests/unit --allow-read",
     "test:integration": "deno test tests/integration --allow-read",
@@ -50,6 +54,7 @@
   },
   "exclude": [
     "examples/",
+    "web/",
     "tests/e2e/.fixtures-*/"
   ]
 }

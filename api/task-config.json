@@ -1,0 +1,9 @@
+{
+  "imports": {
+    "denotask": "./handler.ts"
+  },
+  "lock": false,
+  "unstable": [
+    "sloppy-imports"
+  ]
+}
