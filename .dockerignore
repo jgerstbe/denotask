@@ -1,6 +1,7 @@
 examples/
-.env
 .env*
 .git/
-node_modules/
+**/node_modules/
+# Built inside the image (web-build stage).
+web/dist/
 .DS_Store

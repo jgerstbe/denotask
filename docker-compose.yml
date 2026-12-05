@@ -1,12 +1,45 @@
+x-denotask: &denotask
+  image: denotask:local
+  restart: unless-stopped
+
 services:
-  denotask:
+  denotask-core:
+    <<: *denotask
     container_name: denotask
-    restart: unless-stopped
+    # Built once here; denotask-admin reuses the same image.
     build:
       context: .
       dockerfile: Dockerfile
+      # Core + admin + web UI; `target: core` builds the slim image without admin and web UI.
+      target: full
+    environment:
+      # Docker sets HOSTNAME to the container id, which would override .env; bind on all interfaces.
+      HOSTNAME: 0.0.0.0
+      # Same value as the volume below, so mount path and server always agree.
+      LOCAL_TASK_DIR: ${LOCAL_TASK_DIR:-examples}
     ports:
-      - '${PORT}:${PORT}'
+      - '${PORT:-4505}:${PORT:-4505}'
+      # The admin shares this container's network (see below), so its port is published here.
+      - '${ADMIN_PORT:-4506}:${ADMIN_PORT:-4506}'
     volumes:
-      - .env:/app/.env:ro
-      - ./examples:/app/examples:rw
+      - ./.env:/app/.env:ro
+      - ./${LOCAL_TASK_DIR:-examples}:/app/${LOCAL_TASK_DIR:-examples}:ro
+
+  denotask-admin:
+    <<: *denotask
+    container_name: denotask-admin
+    # Never pulled or built; the image comes from the denotask-core build.
+    pull_policy: never
+    command: ['deno', 'task', 'start:admin']
+    depends_on:
+      - denotask-core
+    # Same network namespace as the core: the admin reaches it via 127.0.0.1:PORT and the
+    # function URLs shown in the UI stay on localhost.
+    network_mode: 'service:denotask-core'
+    environment:
+      HOSTNAME: 0.0.0.0
+      ADMIN_HOSTNAME: 0.0.0.0
+      LOCAL_TASK_DIR: ${LOCAL_TASK_DIR:-examples}
+    volumes:
+      - ./.env:/app/.env:ro
+      - ./${LOCAL_TASK_DIR:-examples}:/app/${LOCAL_TASK_DIR:-examples}:rw

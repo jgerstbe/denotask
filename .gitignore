@@ -1,8 +1,9 @@
-node_modules
-dist
-
-.env
-
-.DS_Store
-
+dist7
 tests/e2e/.fixtures-*
+examples/
+.env*
+.git/
+node_modules/
+.DS_Store
+.openidea/
+local_functions/
