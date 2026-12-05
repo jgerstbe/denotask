@@ -66,7 +66,7 @@ src/
   i18n/                      i18next setup + en/de dictionaries
   theme/useResolvedTheme.ts  system / light / dark resolution
   lib/api.ts                 fetchJson with Bearer auth + base URL
-  lib/ws.ts                  wsUrl(path) with bearerToken query param
+  lib/ws.ts                  openWs(path): API key via Sec-WebSocket-Protocol
   lib/formatCode.ts          Prettier standalone (TS / JS / JSON)
   lib/paths.ts, body.ts      name/path validation, body encoding helpers
 ```

@@ -71,11 +71,12 @@ const NAME_WAIT_MS = 180_000;
 /** Rejection reason of the server while the tab has another handler. */
 export const HANDLER_EXISTS = 'a handler already exists';
 
-/** The `/ws` URL with the token as `bearerToken` query parameter (keeps other parameters). */
-export function wsUrlWithToken(wsUrl: string, token: string) {
-  const url = new URL(wsUrl);
-  url.searchParams.set('bearerToken', token);
-  return url.href;
+/**
+ * WebSocket options sending the token as `Authorization` header (Deno only; never in the URL, which
+ * ends up in proxy access logs).
+ */
+export function wsAuthOptions(token: string) {
+  return { headers: { authorization: `Bearer ${token}` } };
 }
 
 /**
@@ -117,7 +118,7 @@ export function connectTab(options: TabClientOptions): TabClient {
   const connect = () => {
     let registered = false;
     let rejection = '';
-    const socket = new WebSocket(wsUrlWithToken(wsUrl, token));
+    const socket = new WebSocket(wsUrl, wsAuthOptions(token));
     ws = socket;
 
     socket.onopen = () => send(socket, { type: 'registerHandler', tab });

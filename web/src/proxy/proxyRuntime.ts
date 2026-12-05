@@ -1,5 +1,5 @@
 import { Store } from '@tanstack/react-store';
-import { wsUrl } from '../lib/ws';
+import { openWs } from '../lib/ws';
 import { settingsStore } from '../stores/settingsStore';
 import {
   TabConnection,
@@ -209,7 +209,7 @@ export function browserProxyDeps(): ProxyRuntimeDeps {
     loadProxy: getProxy,
     fetch: (input, init) => globalThis.fetch(input, init),
     origin: () => globalThis.location?.origin ?? '',
-    createSocket: () => new WebSocket(wsUrl('/ws')),
+    createSocket: () => openWs('/ws'),
     apiKey: () => settingsStore.state.apiKey,
   };
 }

@@ -11,6 +11,7 @@ import {
   waitFor,
 } from './helpers.ts';
 import type { LogConsoleEvent, LogRequestEvent, LogResponseEvent } from '../../types.ts';
+import { wsAuthProtocols } from '../../api/protocol.ts';
 
 const TRACE_HEADER = 'x-denotask-trace-id';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -71,11 +72,28 @@ Deno.test({
         });
 
         await t.step('/ws with wrong token -> 403', async () => {
-          const { response } = await timed(
-            server.url(FUNCTIONS_SUBDOMAIN, '/ws?bearerToken=wrong'),
-          );
+          const { response } = await timed(server.url(FUNCTIONS_SUBDOMAIN, '/ws'), {
+            headers: { Authorization: 'Bearer wrong' },
+          });
           assertEquals(response.status, 403);
         });
+
+        await t.step('/ws with the token in the URL -> 401', async () => {
+          const { response } = await timed(
+            server.url(FUNCTIONS_SUBDOMAIN, `/ws?bearerToken=${BEARER_TOKEN}`),
+          );
+          assertEquals(response.status, 401);
+        });
+
+        await t.step(
+          '/ws with the token in Sec-WebSocket-Protocol -> auth passes (426)',
+          async () => {
+            const { response } = await timed(server.url(FUNCTIONS_SUBDOMAIN, '/ws'), {
+              headers: { 'Sec-WebSocket-Protocol': wsAuthProtocols(BEARER_TOKEN).join(', ') },
+            });
+            assertEquals(response.status, 426);
+          },
+        );
       });
 
       await t.step('local tasks', async (t) => {
@@ -441,9 +459,9 @@ Deno.test({
         });
 
         await t.step('/logs with a tab token -> 403', async () => {
-          const { response } = await timed(
-            server.url(FUNCTIONS_SUBDOMAIN, `/logs?bearerToken=${BEARER_TOKEN}`),
-          );
+          const { response } = await timed(server.url(FUNCTIONS_SUBDOMAIN, '/logs'), {
+            headers: { Authorization: `Bearer ${BEARER_TOKEN}` },
+          });
           assertEquals(response.status, 403);
         });
 
@@ -613,15 +631,15 @@ Deno.test({
       await t.step('without TAB_TOKENS and ADMIN_API_KEYS /ws and /logs -> 503', async () => {
         const noTabs = await startServer(taskDir, { tabTokens: null, adminKeys: null });
         try {
-          const { response, body } = await timed(
-            noTabs.url(FUNCTIONS_SUBDOMAIN, `/ws?bearerToken=${BEARER_TOKEN}`),
-          );
+          const { response, body } = await timed(noTabs.url(FUNCTIONS_SUBDOMAIN, '/ws'), {
+            headers: { Authorization: `Bearer ${BEARER_TOKEN}` },
+          });
           assertEquals(response.status, 503);
           assertStringIncludes(body, 'TAB_TOKENS and ADMIN_API_KEYS are not set');
           assert(noTabs.logs.some((line) => line.includes('tab handlers are disabled')));
-          const logs = await timed(
-            noTabs.url(FUNCTIONS_SUBDOMAIN, `/logs?bearerToken=${ADMIN_KEY}`),
-          );
+          const logs = await timed(noTabs.url(FUNCTIONS_SUBDOMAIN, '/logs'), {
+            headers: { Authorization: `Bearer ${ADMIN_KEY}` },
+          });
           assertEquals(logs.response.status, 503);
           assertStringIncludes(logs.body, 'ADMIN_API_KEYS is not set');
         } finally {

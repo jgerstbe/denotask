@@ -220,3 +220,61 @@ export async function responseForLog(
     ...(bytes.length > LOG_BODY_LIMIT ? { truncated: true as const } : {}),
   };
 }
+
+/**
+ * Subprotocol the server selects on `/ws` and `/logs` when a client offers it. Browsers cannot set
+ * an `Authorization` header on a WebSocket, so they offer this one plus the bearer entry below.
+ */
+export const WS_SUBPROTOCOL = 'denotask.v1';
+/** Prefix of the subprotocol entry carrying the base64url encoded bearer token. */
+export const WS_BEARER_PREFIX = 'base64url.bearer.denotask.';
+
+/** The `Sec-WebSocket-Protocol` entries a client offers to authenticate with `token`. */
+export function wsAuthProtocols(token: string): string[] {
+  const bytes = new TextEncoder().encode(token);
+  const base64 = btoa(String.fromCharCode(...bytes));
+  const base64url = base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return [WS_SUBPROTOCOL, `${WS_BEARER_PREFIX}${base64url}`];
+}
+
+function offeredProtocols(request: Request) {
+  return (request.headers.get('sec-websocket-protocol') ?? '')
+    .split(',').map((p) => p.trim()).filter(Boolean);
+}
+
+/**
+ * The bearer token of a request: `Authorization: Bearer <token>`, else the bearer entry of
+ * `Sec-WebSocket-Protocol` (see `wsAuthProtocols`). Never taken from the URL, which ends up in
+ * access logs of proxies.
+ */
+export function bearerToken(request: Request): string | undefined {
+  const header = request.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1].trim();
+  if (header) return header;
+  const entry = offeredProtocols(request).find((p) => p.startsWith(WS_BEARER_PREFIX));
+  if (!entry) return undefined;
+  try {
+    const base64 = entry.slice(WS_BEARER_PREFIX.length).replace(/-/g, '+').replace(/_/g, '/');
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes) || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * `Deno.upgradeWebSocket` options selecting `WS_SUBPROTOCOL` when the client offered it. The bearer
+ * entry is never echoed back, and clients that offered nothing get no subprotocol.
+ */
+export function wsUpgradeOptions(request: Request): { protocol?: string } {
+  return offeredProtocols(request).includes(WS_SUBPROTOCOL) ? { protocol: WS_SUBPROTOCOL } : {};
+}
+
+/** Constant time comparison of the token bytes (the length is not hidden). */
+export function safeEqual(a: string, b: string) {
+  const x = new TextEncoder().encode(a);
+  const y = new TextEncoder().encode(b);
+  if (x.length !== y.length) return false;
+  let diff = 0;
+  for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i];
+  return diff === 0;
+}

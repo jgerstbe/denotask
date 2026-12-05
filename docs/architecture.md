@@ -220,14 +220,14 @@ types (and responses without one) that are valid UTF-8 come back as `body`, ever
 `bodyBase64`. The request times out after `TASK_TIMEOUT_MS` + 5 s (`504`); a failed connection gives
 `502`.
 
-`/ws` and `/logs` on the admin are proxied to the same path on the core root host, with the query
-(`bearerToken`) and an `Authorization` header passed through. Everything else is the static web UI:
-files from `ADMIN_WEB_DIR`, hashed files under `assets/` with
-`cache-control: public, max-age=31536000, immutable`, other paths falling back to `index.html`
-(`no-cache`), and a `503` hint when there is no build. Static files need no key. Every static
-response carries `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'` (the
-only CSP directive, so Monaco, esbuild-wasm, blob workers and esm.sh imports keep working) and
-`X-Content-Type-Options: nosniff`.
+`/ws` and `/logs` on the admin are proxied to the same path on the core root host. The bearer token
+(`Authorization` header, or the `Sec-WebSocket-Protocol` entry browsers send) goes to the core as
+`Authorization` header. Everything else is the static web UI: files from `ADMIN_WEB_DIR`, hashed
+files under `assets/` with `cache-control: public, max-age=31536000, immutable`, other paths falling
+back to `index.html` (`no-cache`), and a `503` hint when there is no build. Static files need no
+key. Every static response carries `X-Frame-Options: DENY`,
+`Content-Security-Policy: frame-ancestors 'none'` (the only CSP directive, so Monaco, esbuild-wasm,
+blob workers and esm.sh imports keep working) and `X-Content-Type-Options: nosniff`.
 
 ### 10. Tab clients
 
@@ -268,7 +268,8 @@ The build (`web/dist`) is served by the admin server; the browser only talks to 
 - `src/stores/`: TanStack Stores; `settingsStore` (API key, base URL, language, theme) and editor
   preferences are persisted to `localStorage`
 - `src/lib/api.ts`, `src/api/`: `fetchJson` with `Authorization: Bearer <API key>`, admin API calls
-  and TanStack Query hooks; `src/lib/ws.ts` builds WebSocket URLs with the `bearerToken` query
+  and TanStack Query hooks; `src/lib/ws.ts` opens WebSockets with the API key as
+  `Sec-WebSocket-Protocol` entry (see "WebSocket authentication")
 - `src/logs/`: one app-wide `/logs` connection (reconnect with backoff, restarts when the key
   changes) feeding `logStore`; events are grouped by `traceId` into request/response/console traces.
   The store also takes `browser` events for what the core never sees (bundle errors, worker crashes,
@@ -452,7 +453,7 @@ sequenceDiagram
   S-->>A: response with trace id
   A-->>B: status headers body or bodyBase64 durationMs traceId
 
-  B->>A: WS /logs or /ws with bearerToken
+  B->>A: WS /logs or /ws, key in Sec-WebSocket-Protocol
   A->>S: HTTP preflight without upgrade
   S-->>A: 426 when authenticated, else 401 403 503
   A-->>B: upgrade, or the core status
@@ -482,7 +483,7 @@ sequenceDiagram
 
   U->>U: load project from IndexedDB, bundle with esbuild-wasm
   U->>K: start module worker from blob URL (bootstrap hides indexedDB, Worker, then imports bundle)
-  U->>A: WS /ws?bearerToken=admin key
+  U->>A: WS /ws, admin key in Sec-WebSocket-Protocol
   A->>S: WS proxy to FUNCTIONS_SUBDOMAIN.host/ws
   U->>S: registerHandler tab via admin proxy
   S-->>U: Successfully set as handler, or close 1008 with reason (name busy: retried up to 3 min)
@@ -611,7 +612,7 @@ Validation is performed by `WsTaskSchema` in `WebSocketServer.ts`.
 ### Log events (`/logs`)
 
 `/logs` is a WebSocket on the root host (`<FUNCTIONS_SUBDOMAIN>.*`, like `/ws`), authenticated with
-an `ADMIN_API_KEYS` key (`Authorization: Bearer` or `bearerToken` query) and answering `503` without
+an `ADMIN_API_KEYS` key (see "WebSocket authentication") and answering `503` without
 `ADMIN_API_KEYS`, `426` without upgrade. Each message is one JSON `LogEvent`:
 
 ```ts
@@ -696,10 +697,22 @@ folders must resolve strictly inside the working directory (not the working dire
 would give write access to `.env` and the runtime) and may not contain a comma (it would split the
 permission list); otherwise it exits with `1` and names the variable.
 
+### WebSocket authentication
+
+`/ws` and `/logs` (core and admin proxy) take the bearer token from
+
+- `Authorization: Bearer <token>` (CLI tab clients, Deno's `new WebSocket(url, { headers })`), or
+- the `Sec-WebSocket-Protocol` entry `base64url.bearer.denotask.<base64url(token)>` next to
+  `denotask.v1` (browsers cannot set `Authorization` on a WebSocket). The server selects only
+  `denotask.v1`, so the token is never echoed back.
+
+Tokens in the URL (the former `bearerToken` query parameter) are rejected with `401`: URLs end up in
+access logs of reverse proxies and CDNs. Tokens are compared in constant time.
+
 ### Authentication boundaries
 
-- `/ws` route accepts the bearer tokens from `TAB_TOKENS` and `ADMIN_API_KEYS` (header or
-  `bearerToken` query parameter) and answers `503` when neither is set
+- `/ws` route accepts the bearer tokens from `TAB_TOKENS` and `ADMIN_API_KEYS` (see "WebSocket
+  authentication") and answers `503` when neither is set
 - `/logs` route accepts only `ADMIN_API_KEYS` and answers `503` when it is not set
 - IPC route uses one-time `clientId` and `key` pair from `announceClient`
 - admin `/api/*` accepts only `ADMIN_API_KEYS` (header), its `/ws` and `/logs` proxies leave the
