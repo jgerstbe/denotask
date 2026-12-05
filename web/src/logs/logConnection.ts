@@ -1,5 +1,5 @@
 import { Store } from '@tanstack/react-store';
-import { wsUrl } from '../lib/ws';
+import { openWs } from '../lib/ws';
 import { settingsStore } from '../stores/settingsStore';
 import type { LogEvent } from '../types/wire';
 import { pushLogEvent } from './logStore';
@@ -65,7 +65,7 @@ function connect() {
   setStatus('connecting');
   let ws: WebSocket;
   try {
-    ws = new WebSocket(wsUrl('/logs'));
+    ws = openWs('/logs');
   } catch {
     scheduleReconnect();
     return;

@@ -356,11 +356,11 @@ Tab mode allows external WebSocket clients to answer requests for
 Reference client: `client/client.ts`, run with `deno task client`. It reads the same `.env` as the
 server and is configured with:
 
-| Variable          | Default                                                | Purpose                                |
-| ----------------- | ------------------------------------------------------ | -------------------------------------- |
-| `DENOTASK_WS_URL` | `ws://denotask.localhost:4505/ws`                      | WebSocket endpoint of the server       |
-| `TAB_NAME`        | `hello-tab`                                            | tab to register                        |
-| `TAB_TOKEN`       | first entry of `TAB_TOKENS` (else of `ADMIN_API_KEYS`) | bearer token, sent as `?bearerToken=…` |
+| Variable          | Default                                                | Purpose                                      |
+| ----------------- | ------------------------------------------------------ | -------------------------------------------- |
+| `DENOTASK_WS_URL` | `ws://denotask.localhost:4505/ws`                      | WebSocket endpoint of the server             |
+| `TAB_NAME`        | `hello-tab`                                            | tab to register                              |
+| `TAB_TOKEN`       | first entry of `TAB_TOKENS` (else of `ADMIN_API_KEYS`) | bearer token, sent as `Authorization` header |
 
 The client connects to `/ws` with a token from `TAB_TOKENS` and sends a registration message:
 

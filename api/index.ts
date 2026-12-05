@@ -5,10 +5,12 @@ import { handleTabTask } from './handleTab.ts';
 import { WebSocketServer } from './WebSocketServer.ts';
 import { LogHub } from './LogHub.ts';
 import {
+  bearerToken,
   BodyTooLargeError,
   DEFAULT_MAX_BODY_BYTES,
   requestForLog,
   responseForLog,
+  safeEqual,
   toWireRequest,
 } from './protocol.ts';
 
@@ -90,7 +92,7 @@ function route(request: Request): Response | Promise<Response> {
         status: 503,
       });
     }
-    return bearerAuth(request, url, ADMIN_API_KEYS) ??
+    return bearerAuth(request, ADMIN_API_KEYS) ??
       upgradeOr426(request, (r) => LOGS.subscribe(r));
   }
 
@@ -100,7 +102,7 @@ function route(request: Request): Response | Promise<Response> {
       { status: 503 },
     );
   }
-  const authResponse = bearerAuth(request, url, WS_TOKENS);
+  const authResponse = bearerAuth(request, WS_TOKENS);
   if (authResponse) return authResponse;
   if (isWsUrl) return upgradeOr426(request, (r) => WSS.upgradeAndHandleWs(r));
 
@@ -154,11 +156,14 @@ function upgradeOr426(request: Request, upgrade: (request: Request) => Response)
   return upgrade(request);
 }
 
-/** Accepts `Authorization: Bearer <token>` or the `bearerToken` query parameter. */
-function bearerAuth(request: Request, url: URL, tokens: string[]) {
-  const header = request.headers.get('Authorization');
-  const authToken = header?.match(/^Bearer\s+(.+)$/i)?.[1].trim() ??
-    url.searchParams.get('bearerToken');
+/**
+ * Accepts `Authorization: Bearer <token>` or the bearer entry of `Sec-WebSocket-Protocol` (browser
+ * WebSockets). Tokens in the URL are not accepted, they would end up in proxy access logs.
+ */
+function bearerAuth(request: Request, tokens: string[]) {
+  const authToken = bearerToken(request);
   if (!authToken) return new Response('Missing Authorization.', { status: 401 });
-  if (!tokens.includes(authToken)) return new Response(null, { status: 403 });
+  if (!tokens.some((token) => safeEqual(token, authToken))) {
+    return new Response(null, { status: 403 });
+  }
 }

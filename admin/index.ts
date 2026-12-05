@@ -4,6 +4,7 @@ import { createCoreClient, proxyWebSocket } from './proxy.ts';
 import { parseSendRequest, send } from './send.ts';
 import { DENOTASK_DTS } from './dts.ts';
 import { serveStatic } from './static.ts';
+import { safeEqual } from '../api/protocol.ts';
 
 // The admin server is a separate process from the core runtime (api/index.ts): it serves the web
 // UI, edits function folders in LOCAL_TASK_DIR and talks to the core only over HTTP/WebSocket.
@@ -191,14 +192,4 @@ function methodNotAllowed() {
 
 function json(body: unknown, status = 200) {
   return Response.json(body, { status });
-}
-
-/** Constant time comparison of the key bytes (the length is not hidden). */
-function safeEqual(a: string, b: string) {
-  const x = new TextEncoder().encode(a);
-  const y = new TextEncoder().encode(b);
-  if (x.length !== y.length) return false;
-  let diff = 0;
-  for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i];
-  return diff === 0;
 }
