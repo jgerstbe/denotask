@@ -5,6 +5,22 @@ export const BEARER_TOKEN = `e2e-${crypto.randomUUID()}`;
 export const ADMIN_KEY = `e2e-admin-${crypto.randomUUID()}`;
 export const FUNCTIONS_SUBDOMAIN = 'denotask';
 
+/**
+ * A WebSocket endpoint with its auth: `options` is either the subprotocol list a browser offers
+ * (`wsAuthProtocols`) or Deno's `{ headers }` with an `Authorization` header (CLI clients).
+ */
+export type WsTarget = {
+  url: string;
+  options?: string[] | { headers: Record<string, string> };
+};
+
+/** Auth like the CLI clients: `Authorization: Bearer <token>`. */
+export const bearerHeader = (token: string) => ({ headers: { authorization: `Bearer ${token}` } });
+
+export function openWs(target: WsTarget): WebSocket {
+  return new WebSocket(target.url, target.options);
+}
+
 const ROOT = resolve(import.meta.dirname!, '../..');
 
 /**
@@ -314,19 +330,22 @@ export function connectTabClient(
   token = BEARER_TOKEN,
 ): Promise<TabClient> {
   return connectTabClientAt(
-    `ws://${FUNCTIONS_SUBDOMAIN}.localhost:${server.port}/ws?bearerToken=${token}`,
+    {
+      url: `ws://${FUNCTIONS_SUBDOMAIN}.localhost:${server.port}/ws`,
+      options: bearerHeader(token),
+    },
     tab,
     respond,
   );
 }
 
-/** Like `connectTabClient`, with the full WebSocket URL (incl. `bearerToken`). */
+/** Like `connectTabClient`, with any WebSocket endpoint and auth. */
 export async function connectTabClientAt(
-  wsUrl: string,
+  target: WsTarget,
   tab: string,
   respond: (request: WireRequest, requestId: string) => unknown,
 ): Promise<TabClient> {
-  const ws = new WebSocket(wsUrl);
+  const ws = openWs(target);
   const received: unknown[] = [];
   const registered = Promise.withResolvers<void>();
   const closed = Promise.withResolvers<void>();
@@ -373,19 +392,22 @@ export async function connectTabClientAt(
 
 export type LogClient = {
   events: LogEvent[];
+  /** The subprotocol the server selected. */
+  protocol: string;
   close: () => Promise<void>;
 };
 
 /** Subscribes to the `/logs` stream and resolves once the `hello` event arrived. */
 export function connectLogs(server: TestServer, key = ADMIN_KEY): Promise<LogClient> {
-  return connectLogsAt(
-    `ws://${FUNCTIONS_SUBDOMAIN}.localhost:${server.port}/logs?bearerToken=${key}`,
-  );
+  return connectLogsAt({
+    url: `ws://${FUNCTIONS_SUBDOMAIN}.localhost:${server.port}/logs`,
+    options: bearerHeader(key),
+  });
 }
 
-/** Like `connectLogs`, with the full WebSocket URL (incl. `bearerToken`). */
-export async function connectLogsAt(wsUrl: string): Promise<LogClient> {
-  const ws = new WebSocket(wsUrl);
+/** Like `connectLogs`, with any WebSocket endpoint and auth. */
+export async function connectLogsAt(target: WsTarget): Promise<LogClient> {
+  const ws = openWs(target);
   const events: LogEvent[] = [];
   const hello = Promise.withResolvers<void>();
   const closed = Promise.withResolvers<void>();
@@ -407,6 +429,7 @@ export async function connectLogsAt(wsUrl: string): Promise<LogClient> {
   }
   return {
     events,
+    protocol: ws.protocol,
     close: async () => {
       ws.close();
       await closed.promise;

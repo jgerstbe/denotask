@@ -4,6 +4,7 @@ import { createCoreClient, proxyWebSocket } from './proxy.ts';
 import { parseSendRequest, send } from './send.ts';
 import { DENOTASK_DTS } from './dts.ts';
 import { serveStatic } from './static.ts';
+import { authorizationToken, bearerToken, safeEqual } from '../api/protocol.ts';
 
 // The admin server is a separate process from the core runtime (api/index.ts): it serves the web
 // UI, edits function folders in LOCAL_TASK_DIR and talks to the core only over HTTP/WebSocket.
@@ -46,20 +47,22 @@ Deno.serve({
 });
 
 function route(request: Request, url: URL): Promise<Response> | Response {
+  // The admin is the admin surface: its WebSocket proxies take only ADMIN_API_KEYS (browsers send
+  // the key in Sec-WebSocket-Protocol), tab tokens connect to the core directly.
   if (url.pathname === '/ws' || url.pathname === '/logs') {
-    return proxyWebSocket(request, url, config.core, coreClient);
+    return authenticate(bearerToken(request)) ??
+      proxyWebSocket(request, url, config.core, coreClient);
   }
   if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
-    return authenticate(request) ?? api(request, url);
+    return authenticate(authorizationToken(request)) ?? api(request, url);
   }
   return serveStatic(request, url, config.webDir);
 }
 
-function authenticate(request: Request): Response | undefined {
+function authenticate(token: string | undefined): Response | undefined {
   if (config.apiKeys.length === 0) {
     return json({ error: 'The admin API is disabled, ADMIN_API_KEYS is not set.' }, 503);
   }
-  const token = request.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1].trim();
   if (!token) return json({ error: 'Missing Authorization.' }, 401);
   if (!config.apiKeys.some((key) => safeEqual(key, token))) {
     return json({ error: 'Invalid API key.' }, 403);
@@ -191,14 +194,4 @@ function methodNotAllowed() {
 
 function json(body: unknown, status = 200) {
   return Response.json(body, { status });
-}
-
-/** Constant time comparison of the key bytes (the length is not hidden). */
-function safeEqual(a: string, b: string) {
-  const x = new TextEncoder().encode(a);
-  const y = new TextEncoder().encode(b);
-  if (x.length !== y.length) return false;
-  let diff = 0;
-  for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i];
-  return diff === 0;
 }

@@ -2,6 +2,7 @@ import { type Ctx, Evt } from 'evt';
 import { HttpStatus, LogTarget, WsTabRequest } from '../types.ts';
 import { z } from 'zod';
 import type { LogHub } from './LogHub.ts';
+import { wsUpgradeOptions } from './protocol.ts';
 
 const clientConnectionEvent = z.object({
   clientId: z.string(),
@@ -99,6 +100,7 @@ export class WebSocketServer {
     // within another idleTimeout / 2, so a dead tab client frees its tab after about this long.
     const { response, socket } = Deno.upgradeWebSocket(request, {
       idleTimeout: TAB_IDLE_TIMEOUT_S,
+      ...wsUpgradeOptions(request),
     });
     const client = this.addClient(socket);
     this.attachClientHandler(client);

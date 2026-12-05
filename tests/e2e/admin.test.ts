@@ -7,11 +7,14 @@ import {
   connectTabClientAt,
   createTaskFixtures,
   FUNCTIONS_SUBDOMAIN,
+  openWs,
   startAdmin,
   startServer,
   waitFor,
+  type WsTarget,
 } from './helpers.ts';
 import type { LogRequestEvent, LogResponseEvent } from '../../types.ts';
+import { WS_SUBPROTOCOL, wsAuthProtocols } from '../../api/protocol.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ROOT = resolve(import.meta.dirname!, '../..');
@@ -60,8 +63,15 @@ Deno.test({
     };
     const send = (input: Record<string, unknown>) =>
       call('/api/send', { method: 'POST', body: JSON.stringify(input) });
-    const adminWs = (path: string, key: string) =>
-      `ws://127.0.0.1:${admin.port}${path}?bearerToken=${encodeURIComponent(key)}`;
+    // Like the web UI: browsers cannot set Authorization on a WebSocket, so the key goes in
+    // Sec-WebSocket-Protocol.
+    const adminWs = (path: string, key: string): WsTarget => ({
+      url: `ws://127.0.0.1:${admin.port}${path}`,
+      options: wsAuthProtocols(key),
+    });
+    const protocolAuth = (key: string) => ({
+      headers: { 'sec-websocket-protocol': wsAuthProtocols(key).join(', ') },
+    });
 
     try {
       await t.step('authentication', async (t) => {
@@ -395,12 +405,18 @@ handleRequest((req) => ({
       });
 
       await t.step('/logs proxy', async () => {
-        const forbidden = await fetch(admin.url('/logs?bearerToken=wrong'));
+        const forbidden = await fetch(admin.url('/logs'), protocolAuth('wrong'));
         assertEquals(forbidden.status, 403);
         await forbidden.body?.cancel();
+        // A key in the URL is not accepted any more.
+        const query = await fetch(admin.url(`/logs?bearerToken=${ADMIN_KEY}`));
+        assertEquals(query.status, 401);
+        await query.body?.cancel();
 
         const logs = await connectLogsAt(adminWs('/logs', ADMIN_KEY));
         try {
+          // Only the plain subprotocol is echoed back, never the key.
+          assertEquals(logs.protocol, WS_SUBPROTOCOL);
           const { body } = await send({ function: 'echo', method: 'GET', query: 'name=logged' });
           const traceId = (body as { traceId: string }).traceId;
           await waitFor(() =>
@@ -436,19 +452,18 @@ handleRequest((req) => ({
           }
         });
 
-        await t.step('tab tokens work as well, bad keys get the HTTP status', async () => {
-          const tab = await connectTabClientAt(adminWs('/ws', BEARER_TOKEN), 'token-tab', () => ({
-            status: 204,
-            payload: undefined,
-          }));
-          await tab.close();
-          const forbidden = await fetch(admin.url('/ws?bearerToken=wrong'));
+        await t.step('tab tokens and bad keys are rejected by the admin itself', async () => {
+          // Tab tokens connect to the core directly; the admin proxy takes only admin keys.
+          const tabToken = await fetch(admin.url('/ws'), protocolAuth(BEARER_TOKEN));
+          assertEquals(tabToken.status, 403);
+          await tabToken.body?.cancel();
+          const forbidden = await fetch(admin.url('/ws'), protocolAuth('wrong'));
           assertEquals(forbidden.status, 403);
           await forbidden.body?.cancel();
         });
 
         await t.step('a rejected registration closes with 1008 and the reason', async () => {
-          const ws = new WebSocket(adminWs('/ws', ADMIN_KEY));
+          const ws = openWs(adminWs('/ws', ADMIN_KEY));
           const closed = Promise.withResolvers<CloseEvent>();
           // Sent right away: the admin buffers it until the core connection is open.
           ws.onopen = () => ws.send(JSON.stringify({ type: 'registerHandler', tab: 'echo' }));

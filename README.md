@@ -284,7 +284,8 @@ folders. For frontend development, `pkgx +node@24 pnpm dev` in `web/` proxies `/
 
 - `/api/*`: function and file API, request sender and `denotask` type declarations, authenticated
   with `Authorization: Bearer <ADMIN_API_KEYS entry>` (contract in `docs/architecture.md`)
-- `/ws` and `/logs`: proxied to the core, so the browser only talks to the admin origin
+- `/ws` and `/logs`: proxied to the core, so the browser only talks to the admin origin; they accept
+  only `ADMIN_API_KEYS` (CLI tab clients with `TAB_TOKENS` connect to the core directly)
 - everything else: the built UI from `ADMIN_WEB_DIR`, with fallback to `index.html`
 
 Permissions: only the admin process may write, and only to `LOCAL_TASK_DIR`. Deno tasks cannot put
@@ -356,11 +357,11 @@ Tab mode allows external WebSocket clients to answer requests for
 Reference client: `client/client.ts`, run with `deno task client`. It reads the same `.env` as the
 server and is configured with:
 
-| Variable          | Default                                                | Purpose                                |
-| ----------------- | ------------------------------------------------------ | -------------------------------------- |
-| `DENOTASK_WS_URL` | `ws://denotask.localhost:4505/ws`                      | WebSocket endpoint of the server       |
-| `TAB_NAME`        | `hello-tab`                                            | tab to register                        |
-| `TAB_TOKEN`       | first entry of `TAB_TOKENS` (else of `ADMIN_API_KEYS`) | bearer token, sent as `?bearerToken=…` |
+| Variable          | Default                                                | Purpose                                      |
+| ----------------- | ------------------------------------------------------ | -------------------------------------------- |
+| `DENOTASK_WS_URL` | `ws://denotask.localhost:4505/ws`                      | WebSocket endpoint of the server             |
+| `TAB_NAME`        | `hello-tab`                                            | tab to register                              |
+| `TAB_TOKEN`       | first entry of `TAB_TOKENS` (else of `ADMIN_API_KEYS`) | bearer token, sent as `Authorization` header |
 
 The client connects to `/ws` with a token from `TAB_TOKENS` and sends a registration message:
 

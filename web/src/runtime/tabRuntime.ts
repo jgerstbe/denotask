@@ -1,5 +1,5 @@
 import { Store } from '@tanstack/react-store';
-import { wsUrl } from '../lib/ws';
+import { openWs } from '../lib/ws';
 import { getProject, listProjects, setAutostart } from '../projects/projectDb';
 import { settingsStore } from '../stores/settingsStore';
 import type { BundleError } from './bundler/bundle';
@@ -408,7 +408,7 @@ export function browserDeps(): TabRuntimeDeps {
       };
     },
     createSocket() {
-      return new WebSocket(wsUrl('/ws'));
+      return openWs('/ws');
     },
     apiKey: () => settingsStore.state.apiKey,
   };
