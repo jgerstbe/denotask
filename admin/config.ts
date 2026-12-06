@@ -12,6 +12,7 @@ export const ADMIN_ENV = [
   'FUNCTIONS_SUBDOMAIN',
   'LOCAL_TASK_DIR',
   'TASK_TIMEOUT_MS',
+  'PUBLIC_BASE_URL',
 ] as const;
 
 export type AdminEnv = (typeof ADMIN_ENV)[number];
@@ -26,6 +27,11 @@ export type AdminConfig = {
   functionsDir: string;
   timeoutMs: number;
   core: CoreLocation;
+  /**
+   * Origin the core is reached at from outside (`PUBLIC_BASE_URL`), used for the URLs shown in the
+   * UI. Unset: derived from the core location (`http://<sub>.<baseHost>:<port>`).
+   */
+  publicBaseUrl?: string;
 };
 
 /**
@@ -88,7 +94,32 @@ export function buildConfig(env: (key: AdminEnv) => string | undefined): AdminCo
       Number(env('PORT')) || 4505,
       env('FUNCTIONS_SUBDOMAIN') || 'denotask',
     ),
+    publicBaseUrl: parsePublicBaseUrl(env('PUBLIC_BASE_URL')),
   };
+}
+
+/**
+ * Validates `PUBLIC_BASE_URL` (`http(s)://host[:port]`, without path, query or credentials) and
+ * returns its origin. Throws with a readable message on invalid values.
+ */
+export function parsePublicBaseUrl(value: string | undefined): string | undefined {
+  const trimmed = value?.trim();
+  if (!trimmed) return undefined;
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    throw new Error(`PUBLIC_BASE_URL is not a valid URL: ${trimmed}`);
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new Error(`PUBLIC_BASE_URL must be an http(s) URL: ${trimmed}`);
+  }
+  if (url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
+    throw new Error(
+      `PUBLIC_BASE_URL must be an origin like https://example.com[:port], without path: ${trimmed}`,
+    );
+  }
+  return url.origin;
 }
 
 export function coreLocation(
@@ -119,4 +150,22 @@ export function coreRootUrl(core: CoreLocation) {
 /** `http://<name>.<sub>.<baseHost>:<port>` */
 export function functionUrl(core: CoreLocation, name: string) {
   return `http://${name}.${core.functionsSubdomain}.${core.baseHost}:${core.port}`;
+}
+
+/**
+ * URLs of the core as seen from the browser: below `PUBLIC_BASE_URL` when set
+ * (`https://example.com` -> `https://<sub>.example.com`, `https://{name}.<sub>.example.com`),
+ * otherwise the internal core URLs.
+ */
+export function publicUrls(
+  { core, publicBaseUrl }: Pick<AdminConfig, 'core' | 'publicBaseUrl'>,
+): { coreUrl: string; functionUrlTemplate: string } {
+  if (!publicBaseUrl) {
+    return { coreUrl: coreRootUrl(core), functionUrlTemplate: functionUrl(core, '{name}') };
+  }
+  const { protocol, host } = new URL(publicBaseUrl);
+  return {
+    coreUrl: `${protocol}//${core.functionsSubdomain}.${host}`,
+    functionUrlTemplate: `${protocol}//{name}.${core.functionsSubdomain}.${host}`,
+  };
 }

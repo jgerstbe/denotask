@@ -1,5 +1,13 @@
 import { assertEquals, assertRejects, assertStringIncludes, assertThrows } from '@std/assert';
-import { checkDir, coreLocation, coreRootUrl, functionUrl } from '../../admin/config.ts';
+import {
+  buildConfig,
+  checkDir,
+  coreLocation,
+  coreRootUrl,
+  functionUrl,
+  parsePublicBaseUrl,
+  publicUrls,
+} from '../../admin/config.ts';
 import { DENOTASK_DTS } from '../../admin/dts.ts';
 import { FunctionStore, HttpError, validateName, validatePath } from '../../admin/files.ts';
 import { adminArgs } from '../../admin/launch.ts';
@@ -66,6 +74,47 @@ Deno.test('coreLocation addresses IP bind addresses via localhost', () => {
   assertEquals(named.connect, 'example.test:80');
   assertEquals(coreRootUrl(named), 'http://fn.example.test:80');
   assertEquals(functionUrl(named, 'hello'), 'http://hello.fn.example.test:80');
+});
+
+Deno.test('parsePublicBaseUrl accepts origins only', () => {
+  assertEquals(parsePublicBaseUrl(undefined), undefined);
+  assertEquals(parsePublicBaseUrl('  '), undefined);
+  assertEquals(parsePublicBaseUrl('https://Example.com/'), 'https://example.com');
+  assertEquals(parsePublicBaseUrl('http://example.com:8080'), 'http://example.com:8080');
+  assertEquals(parsePublicBaseUrl('https://example.com:443'), 'https://example.com');
+  for (
+    const value of [
+      'example.com',
+      'ftp://example.com',
+      'https://example.com/base',
+      'https://example.com/?x=1',
+      'https://example.com/#x',
+      'https://user:pw@example.com',
+    ]
+  ) {
+    assertThrows(() => parsePublicBaseUrl(value), Error, 'PUBLIC_BASE_URL');
+  }
+});
+
+Deno.test('publicUrls uses PUBLIC_BASE_URL for the UI, the core location otherwise', () => {
+  const core = coreLocation('0.0.0.0', 4505, 'denotask');
+  assertEquals(publicUrls({ core }), {
+    coreUrl: 'http://denotask.localhost:4505',
+    functionUrlTemplate: 'http://{name}.denotask.localhost:4505',
+  });
+  assertEquals(publicUrls({ core, publicBaseUrl: 'https://example.com' }), {
+    coreUrl: 'https://denotask.example.com',
+    functionUrlTemplate: 'https://{name}.denotask.example.com',
+  });
+  assertEquals(
+    publicUrls({ core, publicBaseUrl: 'http://example.com:8080' }).functionUrlTemplate,
+    'http://{name}.denotask.example.com:8080',
+  );
+  const env: Record<string, string> = { PUBLIC_BASE_URL: 'https://example.com', PORT: '4505' };
+  const config = buildConfig((key) => env[key]);
+  assertEquals(config.publicBaseUrl, 'https://example.com');
+  // The admin keeps talking to the core over the internal location.
+  assertEquals(coreRootUrl(config.core), 'http://denotask.localhost:4505');
 });
 
 Deno.test('targetUrl builds function and full URLs', () => {
