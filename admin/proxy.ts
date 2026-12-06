@@ -1,4 +1,5 @@
 import { CoreLocation, coreRootUrl } from './config.ts';
+import { bearerToken, wsUpgradeOptions } from '../api/protocol.ts';
 
 /**
  * An HTTP client that sends every request to the core's `HOSTNAME:PORT`, whatever the URL host.
@@ -11,8 +12,9 @@ export function createCoreClient(core: CoreLocation): Deno.HttpClient {
 }
 
 /**
- * Proxies the admin's `/ws` or `/logs` WebSocket to the same path on the core root host, with the
- * query (`bearerToken`) and an `Authorization` header passed through.
+ * Proxies the admin's `/ws` or `/logs` WebSocket to the same path on the core root host. The bearer
+ * token (`Authorization` header, or the bearer entry of `Sec-WebSocket-Protocol` that browsers
+ * send) goes to the core as `Authorization` header; the browser gets `denotask.v1` as subprotocol.
  *
  * A plain HTTP preflight asks the core first, so authentication errors (`401`, `403`, `503`) reach
  * the caller as the core's HTTP status. Then the browser socket is upgraded right away; messages
@@ -27,8 +29,8 @@ export async function proxyWebSocket(
 ): Promise<Response> {
   const target = `${coreRootUrl(core)}${url.pathname}${url.search}`;
   const headers: Record<string, string> = {};
-  const authorization = request.headers.get('authorization');
-  if (authorization) headers.authorization = authorization;
+  const token = bearerToken(request);
+  if (token) headers.authorization = `Bearer ${token}`;
 
   let preflight: Response;
   try {
@@ -46,7 +48,7 @@ export async function proxyWebSocket(
     return new Response('Expected a WebSocket upgrade.', { status: 426 });
   }
 
-  const { socket, response } = Deno.upgradeWebSocket(request);
+  const { socket, response } = Deno.upgradeWebSocket(request, wsUpgradeOptions(request));
   const upstream = new WebSocket(target.replace(/^http/, 'ws'), { headers, client });
   bridge(socket, upstream);
   return response;

@@ -1,4 +1,5 @@
 import { LogEvent } from '../types.ts';
+import { wsUpgradeOptions } from './protocol.ts';
 
 /** A subscriber with more unsent data than this is too slow and gets disconnected. */
 export const MAX_BUFFERED_BYTES = 8 * 1024 * 1024;
@@ -23,7 +24,7 @@ export class LogHub {
   }
 
   subscribe(request: Request): Response {
-    const { response, socket } = Deno.upgradeWebSocket(request);
+    const { response, socket } = Deno.upgradeWebSocket(request, wsUpgradeOptions(request));
     this.attach(socket);
     return response;
   }
