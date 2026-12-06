@@ -62,12 +62,21 @@ Current variables in `.env.example`:
 
 Admin server and web UI (see [Admin server and web UI](#admin-server-and-web-ui)):
 
-| Variable         | Default     | Purpose                                                 |
-| ---------------- | ----------- | ------------------------------------------------------- |
-| `ADMIN_HOSTNAME` | `127.0.0.1` | bind address of the admin server                        |
-| `ADMIN_PORT`     | `4506`      | port of the admin server                                |
-| `ADMIN_API_KEYS` | (unset)     | admin keys (shared with the core), required for the API |
-| `ADMIN_WEB_DIR`  | `web/dist`  | built web UI served by the admin server                 |
+| Variable          | Default     | Purpose                                                   |
+| ----------------- | ----------- | --------------------------------------------------------- |
+| `ADMIN_HOSTNAME`  | `127.0.0.1` | bind address of the admin server                          |
+| `ADMIN_PORT`      | `4506`      | port of the admin server                                  |
+| `ADMIN_API_KEYS`  | (unset)     | admin keys (shared with the core), required for the API   |
+| `ADMIN_WEB_DIR`   | `web/dist`  | built web UI served by the admin server                   |
+| `PUBLIC_BASE_URL` | (unset)     | public origin of the core for links in the UI (see below) |
+
+`PUBLIC_BASE_URL` is the origin the core is reached at from the browser, for example behind a
+reverse proxy: `https://example.com` makes the UI link functions and tabs as
+`https://<name>.<FUNCTIONS_SUBDOMAIN>.example.com` and show
+`wss://<FUNCTIONS_SUBDOMAIN>.example.com/ws` in proxy CLI commands. Only an origin
+(`http(s)://host[:port]`) is allowed. Unset, the links use the core's own address
+(`http://<name>.<FUNCTIONS_SUBDOMAIN>.localhost:<PORT>` when `HOSTNAME` is an IP address). It only
+affects displayed URLs; the admin always talks to the core over `HOSTNAME:PORT`.
 
 Without `TAB_TOKENS` and `ADMIN_API_KEYS`, `/ws` answers `503` and tab handlers are disabled.
 Without `ADMIN_API_KEYS`, the live log stream `/logs` answers `503`.

@@ -1,4 +1,4 @@
-import { buildConfig, coreRootUrl, functionUrl, loadEnv } from './config.ts';
+import { type AdminConfig, buildConfig, coreRootUrl, loadEnv, publicUrls } from './config.ts';
 import { FunctionStore, HttpError, MAX_FILE_SIZE } from './files.ts';
 import { createCoreClient, proxyWebSocket } from './proxy.ts';
 import { parseSendRequest, send } from './send.ts';
@@ -8,7 +8,13 @@ import { authorizationToken, bearerToken, safeEqual } from '../api/protocol.ts';
 
 // The admin server is a separate process from the core runtime (api/index.ts): it serves the web
 // UI, edits function folders in LOCAL_TASK_DIR and talks to the core only over HTTP/WebSocket.
-const config = buildConfig(await loadEnv());
+let config: AdminConfig;
+try {
+  config = buildConfig(await loadEnv());
+} catch (error) {
+  console.error(`Invalid configuration: ${(error as Error).message}`);
+  Deno.exit(1);
+}
 const store = new FunctionStore(config.functionsDir);
 const coreClient = createCoreClient(config.core);
 
@@ -23,6 +29,7 @@ Deno.serve({
     console.log(
       `Denotask admin is running on http://${config.hostname}:${config.port}/ ` +
         `(core ${coreRootUrl(config.core)} via ${config.core.connect}, ` +
+        (config.publicBaseUrl ? `public ${publicUrls(config).coreUrl}, ` : '') +
         `functions in ${config.functionsDir})`,
     ),
 }, async (request) => {
@@ -80,8 +87,7 @@ async function api(request: Request, url: URL): Promise<Response> {
     if (method !== 'GET') throw methodNotAllowed();
     return json({
       functionsSubdomain: config.core.functionsSubdomain,
-      coreUrl: coreRootUrl(config.core),
-      functionUrlTemplate: functionUrl(config.core, '{name}'),
+      ...publicUrls(config),
       timeoutMs: config.timeoutMs,
       functionsDir: config.functionsDir,
     });

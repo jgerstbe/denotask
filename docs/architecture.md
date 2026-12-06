@@ -188,6 +188,12 @@ Reaching the core: the core routes by `Host` (`<FUNCTIONS_SUBDOMAIN>.<host>` for
 any DNS lookup of that name. When `HOSTNAME` is an IP address (`127.0.0.1`, `0.0.0.0`, `::`) the
 virtual base host is `localhost`; wildcard addresses are connected to over loopback.
 
+Public URLs: `GET /api/config` returns `coreUrl` and `functionUrlTemplate` for links in the UI. With
+`PUBLIC_BASE_URL` (an origin, validated at startup, invalid values exit with `1`) they are
+`<protocol>//<FUNCTIONS_SUBDOMAIN>.<host>` and `<protocol>//{name}.<FUNCTIONS_SUBDOMAIN>.<host>`;
+unset, they are the internal virtual URLs above. The admin's own requests to the core never use
+`PUBLIC_BASE_URL`.
+
 #### Admin API
 
 All `/api/*` routes need `Authorization: Bearer <ADMIN_API_KEYS entry>` (`401` missing, `403` wrong,
@@ -799,12 +805,13 @@ Other behavior:
 Admin server (`admin/`, also reads `HOSTNAME`, `PORT`, `FUNCTIONS_SUBDOMAIN`, `LOCAL_TASK_DIR` and
 `TASK_TIMEOUT_MS` to find the core and the functions):
 
-| Variable         | Default     | Purpose                                 |
-| ---------------- | ----------- | --------------------------------------- |
-| `ADMIN_HOSTNAME` | `127.0.0.1` | bind address of the admin server        |
-| `ADMIN_PORT`     | `4506`      | port of the admin server                |
-| `ADMIN_API_KEYS` | (unset)     | keys for `/api/*`; unset answers `503`  |
-| `ADMIN_WEB_DIR`  | `web/dist`  | built web UI served by the admin server |
+| Variable          | Default     | Purpose                                                   |
+| ----------------- | ----------- | --------------------------------------------------------- |
+| `ADMIN_HOSTNAME`  | `127.0.0.1` | bind address of the admin server                          |
+| `ADMIN_PORT`      | `4506`      | port of the admin server                                  |
+| `ADMIN_API_KEYS`  | (unset)     | keys for `/api/*`; unset answers `503`                    |
+| `ADMIN_WEB_DIR`   | `web/dist`  | built web UI served by the admin server                   |
+| `PUBLIC_BASE_URL` | (unset)     | public origin of the core, base of `GET /api/config` URLs |
 
 `LOCAL_TASK_DIR` and `ADMIN_WEB_DIR` must be folders inside the working directory without commas
 (checked by `admin/launch.ts`).
